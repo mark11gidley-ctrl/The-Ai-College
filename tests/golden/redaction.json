@@ -1,0 +1,49 @@
+[
+  {
+    "input": "Email me at jane.doe@example.org about order 4411",
+    "output": "Email me at [EMAIL] about order 4411",
+    "counts": {
+      "email": 1
+    }
+  },
+  {
+    "input": "Card 4111 1111 1111 1111 expires soon",
+    "output": "Card [CARD] expires soon",
+    "counts": {
+      "card": 1
+    }
+  },
+  {
+    "input": "SSN 123-45-6789 on file",
+    "output": "SSN [SSN] on file",
+    "counts": {
+      "ssn": 1
+    }
+  },
+  {
+    "input": "Call (555) 123-4567 today",
+    "output": "Call [PHONE] today",
+    "counts": {
+      "phone": 1
+    }
+  },
+  {
+    "input": "Ship to 221 Baker Street tomorrow",
+    "output": "Ship to [ADDRESS] tomorrow",
+    "counts": {
+      "address": 1
+    }
+  },
+  {
+    "input": "Use key sk-abcdefghijklmnop",
+    "output": "Use key [API_KEY]",
+    "counts": {
+      "api_key": 1
+    }
+  },
+  {
+    "input": "order 4111 1111 1111 1112 placed",
+    "output": "order 4111 1111 1111 1112 placed",
+    "counts": {}
+  }
+]

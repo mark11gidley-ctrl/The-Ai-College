@@ -1,0 +1,62 @@
+openapi: 3.0.3
+info:
+  title: AI Studio local serving API
+  version: "0.1.0"
+  description: Loopback-only. No authentication; the server refuses non-loopback binds.
+servers:
+  - url: http://127.0.0.1:8765
+paths:
+  /health:
+    get:
+      summary: Liveness and loaded models
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: {type: string, example: ok}
+                  models: {type: array, items: {type: string}}
+  /predict:
+    post:
+      summary: Classify one text
+      parameters:
+        - in: header
+          name: X-Request-Id
+          required: false
+          description: Makes traffic-split routing reproducible.
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: {type: string, minLength: 1, maxLength: 65536}
+                model: {type: string, description: Required when more than one model is served.}
+      responses:
+        "200":
+          description: prediction
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  model: {type: string}
+                  version: {type: integer}
+                  label: {type: string}
+                  probs: {type: object, additionalProperties: {type: number}}
+        "400": {description: invalid JSON or empty text}
+        "404": {description: unknown model}
+        "413": {description: body over 64 KB}
+        "429": {description: rate limit exceeded}
+        "500": {description: internal error; the body names only the exception type}
+  /metrics:
+    get:
+      summary: Request, error, and latency counters
+      responses:
+        "200": {description: metrics}
