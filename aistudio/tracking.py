@@ -97,8 +97,11 @@ class Tracker:
 
 
 def notify(url: str, payload: dict, *, transport: Callable[[str, bytes], int] | None = None,
-           timeout: float = 5.0) -> int:
-    """POST a JSON notification. Only http(s) URLs are accepted. Returns the HTTP status."""
+           timeout: float = 5.0, network_allowed: bool = False) -> int:
+    """POST a JSON notification. Only http(s) URLs are accepted. Returns the HTTP status.
+    Sends data off the machine, so it is refused unless privacy.network_allowed is true."""
+    if not network_allowed:
+        raise PermissionError("webhook notifications are off (privacy.network_allowed is false); nothing is sent")
     if not url.startswith(("http://", "https://")):
         raise ValueError("notification URL must be http or https")
     body = json.dumps(payload).encode("utf-8")

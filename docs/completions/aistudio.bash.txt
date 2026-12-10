@@ -1,0 +1,27 @@
+_aistudio() {
+  local cur="${COMP_WORDS[COMP_CWORD]}"
+  if [ $COMP_CWORD -eq 1 ]; then
+    COMPREPLY=( $(compgen -W "access audit bench cache compare compare-stats completion create curves data doctor eval export holdout-lock holdout-verify images import jobs keygen keys lock lr-find map-preview map-write migrate model noise-review playground predict presets preview profiles quality queue-labels registry run runs serve settings skill slices spend sweep track train ui verify-bundle versions" -- "$cur") ); return
+  fi
+  case "${COMP_WORDS[1]}" in
+    data) COMPREPLY=( $(compgen -W "inspect split dedupe redact sample import-csv leakage diff version label-queue validate clean stats info classify encrypt scan-pii delete purge" -- "$cur") ) ;;
+    runs) COMPREPLY=( $(compgen -W "list" -- "$cur") ) ;;
+    audit) COMPREPLY=( $(compgen -W "verify" -- "$cur") ) ;;
+    registry) COMPREPLY=( $(compgen -W "list register promote verify rollback" -- "$cur") ) ;;
+    track) COMPREPLY=( $(compgen -W "ingest search tag note compare" -- "$cur") ) ;;
+    jobs) COMPREPLY=( $(compgen -W "submit status logs cancel fetch" -- "$cur") ) ;;
+    access) COMPREPLY=( $(compgen -W "whoami set" -- "$cur") ) ;;
+    presets) COMPREPLY=( $(compgen -W "list show clone validate new train" -- "$cur") ) ;;
+    profiles) COMPREPLY=( $(compgen -W "list show train" -- "$cur") ) ;;
+    settings) COMPREPLY=( $(compgen -W "show get set reset validate use" -- "$cur") ) ;;
+    model) COMPREPLY=( $(compgen -W "card explain calibrate report" -- "$cur") ) ;;
+    predict) COMPREPLY=( $(compgen -W "text batch stream threshold" -- "$cur") ) ;;
+    playground) COMPREPLY=( $(compgen -W "compare prompts-add prompts-list export" -- "$cur") ) ;;
+    versions) COMPREPLY=( $(compgen -W "history tag restore" -- "$cur") ) ;;
+    cache) COMPREPLY=( $(compgen -W "status prune" -- "$cur") ) ;;
+    run) COMPREPLY=( $(compgen -W "show tail compare" -- "$cur") ) ;;
+    skill) COMPREPLY=( $(compgen -W "list new validate pack install" -- "$cur") ) ;;
+    keys) COMPREPLY=( $(compgen -W "issue list revoke" -- "$cur") ) ;;
+  esac
+}
+complete -F _aistudio python3 aistudio

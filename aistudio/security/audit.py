@@ -52,3 +52,10 @@ class AuditLog:
                 return False, i
             prev = claimed
         return True, None
+
+
+def record_action(action: str, target: str, details: dict | None = None, path: str | Path = ".aistudio/audit.log") -> dict:
+    """Append one entry for a mutating action taken by the local owner. Used by the commands added in
+    Phases 2-8, so every new change to stored state leaves a line in the hash chain."""
+    import os
+    return AuditLog(path).append(os.environ.get("AISTUDIO_USER", "owner"), action, target, details or {})

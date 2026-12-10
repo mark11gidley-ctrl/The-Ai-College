@@ -70,8 +70,15 @@ def cmd_registry(args) -> int:
 def cmd_serve(args) -> int:
     from aistudio.serve import make_server
     reg = Registry(REG_ROOT, audit=_audit())
-    httpd, _ = make_server(reg, args.models, host=args.host, port=args.port)
-    print(f"serving {args.models} on http://{args.host}:{httpd.server_address[1]} (loopback only; Ctrl+C to stop)")
+    from pathlib import Path as _P
+    keys = args.api_keys or (str(_P(".aistudio") / "api_keys.json")
+                             if (_P(".aistudio") / "api_keys.json").exists() else None)
+    httpd, _ = make_server(reg, args.models, host=args.host, port=args.port, api_keys_file=keys,
+                           key_rate_capacity=args.key_rate_capacity, key_rate_refill=args.key_rate_refill,
+                           audit=_audit())
+    auth = "API keys required" if keys else "no API keys configured"
+    print(f"serving {args.models} on http://{args.host}:{httpd.server_address[1]} "
+          f"(loopback only; {auth}; Ctrl+C to stop)")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
@@ -221,6 +228,11 @@ def add_commands(sub) -> None:
     sv.set_defaults(fn=cmd_serve)
     sv.add_argument("models", nargs="+"); sv.add_argument("--host", default="127.0.0.1")
     sv.add_argument("--port", type=int, default=8765)
+    sv.add_argument("--api-keys", default=None,
+                    help="key file from `keys issue`; /predict and /metrics then need a key "
+                         "(default: .aistudio/api_keys.json if it exists)")
+    sv.add_argument("--key-rate-capacity", type=int, default=20)
+    sv.add_argument("--key-rate-refill", type=float, default=10.0)
 
     sw = sub.add_parser("sweep", help="hyperparameter search")
     sw.add_argument("spec", help="YAML with base: and space:"); sw.add_argument("data")

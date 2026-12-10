@@ -80,7 +80,11 @@ def lr_finder(
     examples: list[Example], y: np.ndarray, n_features: int, n_classes: int,
     lo: float = 1e-5, hi: float = 1.0, steps: int = 40, batch_size: int = 16, seed: int = 0,
 ) -> dict:
-    """Exponential learning-rate sweep on a scratch model. Suggests lr at the loss minimum / 10."""
+    """Exponential learning-rate sweep on a scratch model.
+
+    Suggestion: the learning rate with the steepest fall in smoothed loss (against log lr), taken only
+    before the loss first rises above 4x its minimum. Falls back to minimum / 10 if there is no fall.
+    """
     model = LogReg(n_features, n_classes)
     rng = np.random.default_rng(seed)
     lrs = np.geomspace(lo, hi, steps)
@@ -94,9 +98,26 @@ def lr_finder(
         losses.append(loss / len(batch))
     losses_arr = np.array(losses)
     smooth = np.convolve(losses_arr, np.ones(3) / 3, mode="same")
-    best = int(np.argmin(smooth))
+    m = int(np.argmin(smooth))
+    diverged_idx = np.where(smooth > 4 * smooth[m])[0]
+    diverged = bool(np.any(diverged_idx > m))
+    stop = int(diverged_idx[diverged_idx > m][0]) if diverged else len(smooth)
+    slopes = np.gradient(smooth, np.log(lrs))
+    window = slopes[:max(stop, 2)]
+    best = int(np.argmin(window))
+    if not diverged:
+        # The loss never rose within the range, so the steepest point is the top of the range and
+        # not a safe choice. Report that and suggest a tenth of it instead.
+        suggested = float(lrs[best] / 10)
+        method = "no_divergence_in_range_extend_hi"
+    else:
+        suggested = float(lrs[best])
+        method = "steepest_descent"
     return {
         "lrs": [float(x) for x in lrs],
         "losses": [float(x) for x in losses_arr],
-        "suggested_lr": float(lrs[best] / 10),
+        "smoothed": [float(x) for x in smooth],
+        "suggested_lr": suggested,
+        "method": method,
+        "diverged_in_range": diverged,
     }

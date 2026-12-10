@@ -57,6 +57,16 @@ class TrainConfig:
     seed: int = 0
     ngram_max: int = 2
     n_features: int = 2 ** 16
+    # Added in Phase 2. Defaults are left out of config_hash, so existing configs keep their hash.
+    optimizer: str = "adamw"            # "adamw" (dense) or "lazy_adamw" (updates only features seen in the batch)
+    label_smoothing: float = 0.0        # 0 disables; must be in [0, 0.5)
+    class_weight: str = "none"          # "none" or "balanced" (inverse class frequency on the training split)
+    restore_best: bool = False          # save the best-validation-loss epoch's weights, not the last epoch's
+
+
+OPTIMIZERS = ("adamw", "lazy_adamw")
+CLASS_WEIGHTS = ("none", "balanced")
+_HASH_OMIT_IF_DEFAULT = {"optimizer": "adamw", "label_smoothing": 0.0, "class_weight": "none", "restore_best": False}
 
 
 @dataclass
@@ -122,7 +132,11 @@ class RunConfig:
         Path(path).write_text(yaml.safe_dump(self.to_dict(), sort_keys=True), encoding="utf-8")
 
     def config_hash(self) -> str:
-        blob = json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":"))
+        d = self.to_dict()
+        for key, default in _HASH_OMIT_IF_DEFAULT.items():
+            if d["train"].get(key) == default:
+                d["train"].pop(key, None)  # keeps hashes of configs written before these fields existed
+        blob = json.dumps(d, sort_keys=True, separators=(",", ":"))
         return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
     # ----- validation ---------------------------------------------------
@@ -141,8 +155,11 @@ class RunConfig:
         _check(t.keep_top_k >= 1, "config.train.keep_top_k", "must be >= 1")
         _check(t.patience >= 0, "config.train.patience", "must be >= 0")
         _check(t.spike_factor > 1, "config.train.spike_factor", "must be > 1")
-        _check(t.ngram_max in (1, 2), "config.train.ngram_max", "must be 1 or 2")
+        _check(t.ngram_max in (1, 2, 3), "config.train.ngram_max", "must be 1, 2 or 3")
         _check(t.n_features >= 256, "config.train.n_features", "must be >= 256")
+        _check(t.optimizer in OPTIMIZERS, "config.train.optimizer", f"must be one of {OPTIMIZERS}")
+        _check(0 <= t.label_smoothing < 0.5, "config.train.label_smoothing", "must be in [0, 0.5)")
+        _check(t.class_weight in CLASS_WEIGHTS, "config.train.class_weight", f"must be one of {CLASS_WEIGHTS}")
         _check(0 <= s.val < 1 and 0 <= s.test < 1, "config.split", "val and test fractions must be in [0, 1)")
         _check(s.val + s.test < 1, "config.split", "val + test must be < 1")
         h = self.hardware

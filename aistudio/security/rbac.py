@@ -14,7 +14,7 @@ PERMISSIONS = {
     "viewer": {"read"},
     "trainer": {"read", "train", "eval", "classify", "register"},
     "admin": {"read", "train", "eval", "classify", "register", "delete", "purge", "promote",
-              "rollback", "encrypt"},
+              "rollback", "encrypt", "configure"},
 }
 
 

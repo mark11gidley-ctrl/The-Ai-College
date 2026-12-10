@@ -215,3 +215,42 @@ class Registry:
 
     def production_version(self, name: str) -> int | None:
         return self.models().get(name, {}).get("production")
+
+    # ---- tags and restore (history is never overwritten) ----------------
+    TAGS = ("production", "staging", "experimental")
+
+    def tag(self, name: str, version: int, tag: str, *, actor: str) -> None:
+        if tag not in self.TAGS:
+            raise RegistryError(f"unknown tag {tag!r}; use one of {list(self.TAGS)}")
+        idx = self._index()
+        found = False
+        for v in idx["models"][name]["versions"]:
+            if v["version"] == version:
+                tags = set(v.get("tags", []))
+                tags.add(tag)
+                v["tags"] = sorted(tags)
+                found = True
+        if not found:
+            raise RegistryError(f"no {name} v{version}")
+        self._save(idx)
+        self.audit.append(actor, "tag", f"{name}@v{version}", {"tag": tag})
+
+    def restore(self, name: str, version: int, *, actor: str, reason: str = "") -> int:
+        """Copy an older version's weights and metadata into a NEW version. Returns the new version number."""
+        if not self.verify(name, version):
+            raise RegistryError(f"{name} v{version} fails its checksum; restore refused")
+        idx = self._index()
+        m = idx["models"][name]
+        src = next(v for v in m["versions"] if v["version"] == version)
+        k = len(m["versions"]) + 1
+        vdir = self.root / name / f"v{k}"
+        vdir.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(self.root / name / f"v{version}" / "model.safetensors", vdir / "model.safetensors")
+        entry = {**src, "version": k, "stage": "candidate", "tags": [], "parent": version,
+                 "restored_from": version, "restore_reason": reason,
+                 "registered_at": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds")}
+        (vdir / "meta.json").write_text(json.dumps(entry, indent=2, sort_keys=True), encoding="utf-8")
+        m["versions"].append(entry)
+        self._save(idx)
+        self.audit.append(actor, "restore", f"{name}@v{k}", {"from": version, "reason": reason})
+        return k

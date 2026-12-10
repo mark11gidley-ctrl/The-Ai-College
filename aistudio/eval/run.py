@@ -86,3 +86,18 @@ def predict_labels(run_dir: str | Path, records: list[Record]) -> list[str | Non
     ex = featurize_all([r.text for r in records], cfg.train.ngram_max, cfg.train.n_features)
     idx = model.predict(ex)
     return [labels[int(i)] for i in idx]
+
+
+def predict_probs(run_dir: str | Path, records: list[Record]):
+    """Softmax probabilities per record (n x classes) and the label order."""
+    from aistudio.security.model_io import load_model_arrays
+    run = Path(run_dir)
+    cfg = RunConfig.from_dict(json.loads((run / "config.json").read_text(encoding="utf-8"))["config"])
+    labels = json.loads((run / "result.json").read_text(encoding="utf-8"))["labels"]
+    arrs = load_model_arrays(run)
+    model = LogReg(arrs["W"].shape[1], arrs["W"].shape[0])
+    model.load_arrays(arrs, 0)
+    ex = featurize_all([r.text for r in records], cfg.train.ngram_max, cfg.train.n_features)
+    if not ex:
+        return np.zeros((0, len(labels))), labels
+    return softmax(model.logits(ex).astype(np.float64)), labels

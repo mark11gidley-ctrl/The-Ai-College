@@ -18,6 +18,7 @@ import threading
 import time
 from concurrent.futures import Future
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from aistudio.apikeys import RateLimiter
 from pathlib import Path
 from typing import Callable
 
@@ -114,8 +115,15 @@ class ModelSlot:
 
 class Server:
     def __init__(self, registry: Registry, names: list[str], *, split: dict[str, dict[int, float]] | None = None,
-                 rate_capacity: float = 20, rate_refill: float = 10):
-        self.metrics = {"requests": 0, "errors": 0, "rate_limited": 0, "by_version": {}, "latency_ms_sum": 0.0}
+                 rate_capacity: float = 20, rate_refill: float = 10, api_keys_file: str | None = None,
+                 key_rate_capacity: float = 10, key_rate_refill: float = 5, audit=None):
+        self.metrics = {"requests": 0, "errors": 0, "rate_limited": 0, "by_version": {}, "latency_ms_sum": 0.0,
+                        "auth_denied": 0, "key_rate_limited": 0}
+        # API keys (Phase 7). When a keys file is given, /predict and /metrics need a key with the
+        # `classify` scope, and each key has its own rate limit on top of the global one.
+        self.api_keys_file = api_keys_file
+        self.key_limiter = RateLimiter(int(key_rate_capacity), key_rate_refill) if api_keys_file else None
+        self.audit = audit
         self.lock = threading.Lock()
         self.slots: dict[str, dict[int, ModelSlot]] = {}
         self.split: dict[str, dict[int, float]] = {}
@@ -136,6 +144,17 @@ class Server:
                 self.slots[name][v] = ModelSlot(name, v, entry, path)
             self.split[name] = weights
             self.buckets[name] = TokenBucket(rate_capacity, rate_refill)
+
+    def authorise(self, header: str | None, scope: str) -> str | None:
+        """Returns the key name when the request may proceed, None when no keys are configured.
+        Raises KeyError_ with a reason when the key is missing, unknown, revoked, expired or lacks the scope."""
+        if not self.api_keys_file:
+            return None
+        from aistudio import apikeys
+        token = (header or "")[7:] if (header or "").startswith("Bearer ") else ""
+        if not token:
+            raise apikeys.KeyError_("missing API key (send Authorization: Bearer <key>)")
+        return apikeys.verify(self.api_keys_file, token, scope)["name"]
 
     def _pick_version(self, name: str, request_id: str) -> int:
         weights = self.split[name]
@@ -183,10 +202,26 @@ class Server:
                 self.end_headers()
                 self.wfile.write(body)
 
+            def _auth(self) -> tuple[bool, str | None]:
+                from aistudio import apikeys
+                try:
+                    return True, server.authorise(self.headers.get("Authorization"), "classify")
+                except apikeys.KeyError_ as exc:
+                    with server.lock:
+                        server.metrics["auth_denied"] += 1
+                    if server.audit is not None:
+                        server.audit.append("api", "denied", self.path, {"reason": str(exc)})
+                    code = 403 if "scope" in str(exc) else 401
+                    self._send(code, {"error": str(exc)})
+                    return False, None
+
             def do_GET(self):
                 if self.path == "/health":
                     self._send(200, {"status": "ok", "models": sorted(server.slots)})
                 elif self.path == "/metrics":
+                    ok, _ = self._auth()
+                    if not ok:
+                        return
                     with server.lock:
                         m = dict(server.metrics)
                     n = max(m["requests"], 1)
@@ -198,6 +233,13 @@ class Server:
             def do_POST(self):
                 if self.path != "/predict":
                     return self._send(404, {"error": "not found"})
+                ok, key_name = self._auth()
+                if not ok:
+                    return
+                if key_name is not None and not server.key_limiter.allow(key_name):
+                    with server.lock:
+                        server.metrics["key_rate_limited"] += 1
+                    return self._send(429, {"error": "rate limit exceeded for this key"})
                 length = int(self.headers.get("Content-Length", 0))
                 if length > MAX_BODY:
                     return self._send(413, {"error": "body too large"})

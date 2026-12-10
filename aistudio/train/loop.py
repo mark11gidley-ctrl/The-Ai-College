@@ -103,6 +103,44 @@ def _evaluate(model: LogReg, ex: list[Example], y: np.ndarray, precision: str) -
     return loss, acc
 
 
+def _apply_warm_start(model: LogReg, source: Path, labels: list[str], t) -> None:
+    """Start from another run's weights, but only if the label set and featurizer match exactly."""
+    from aistudio.security.model_io import load_model_arrays
+    src_result = json.loads((source / "result.json").read_text(encoding="utf-8"))
+    src_cfg = json.loads((source / "config.json").read_text(encoding="utf-8"))["config"]["train"]
+    if src_result["labels"] != labels:
+        raise CheckpointError(f"warm start refused: label set differs ({src_result['labels']} vs {labels})")
+    if src_cfg["ngram_max"] != t.ngram_max or src_cfg["n_features"] != t.n_features:
+        raise CheckpointError("warm start refused: featurizer differs (ngram_max or n_features); "
+                              "the hashed features would mean different things")
+    arrs = load_model_arrays(source)
+    if arrs["W"].shape != model.W.shape:
+        raise CheckpointError(f"warm start refused: weight shape {arrs['W'].shape} != {model.W.shape}")
+    model.W[:] = arrs["W"]
+    model.b[:] = arrs["b"]
+
+
+def _merge_sparse(parts, n_classes):
+    """Sum sparse (uidx, gWu) gradient parts from several micro-batches into one sparse gradient."""
+    if not parts:
+        return np.zeros(0, np.int64), np.zeros((n_classes, 0), np.float32)
+    uidx = np.unique(np.concatenate([p[0] for p in parts]))
+    out = np.zeros((n_classes, uidx.size), dtype=np.float32)
+    for u, g in parts:
+        if u.size:
+            out[:, np.searchsorted(uidx, u)] += g
+    return uidx, out
+
+
+def _class_weights(y: np.ndarray, n_classes: int, mode: str) -> np.ndarray:
+    """Per-example weights. 'balanced' gives each class the same total weight: N / (C * n_c)."""
+    if mode == "none" or y.size == 0:
+        return np.ones(y.shape[0], dtype=np.float64)
+    counts = np.bincount(y, minlength=n_classes).astype(np.float64)
+    per_class = np.where(counts > 0, y.size / (n_classes * np.maximum(counts, 1)), 0.0)
+    return per_class[y]
+
+
 def train(
     cfg: RunConfig,
     splits: Splits,
@@ -113,6 +151,7 @@ def train(
     fault_at_step: int | None = None,
     log: Callable[[dict], None] | None = None,
     clock: Callable[[], float] = time.monotonic,
+    warm_start: str | Path | None = None,
 ) -> TrainResult:
     t = cfg.train
     run_dir = Path(run_dir)
@@ -140,6 +179,7 @@ def train(
     val_ex = featurize_cached([r.text for r in splits.val], f"{data_hash}:val",
                               t.ngram_max, t.n_features, cache_dir)
     y_va = np.array([lid[r.label] for r in splits.val], dtype=np.int64)
+    w_tr = _class_weights(y_tr, len(labels), t.class_weight)
 
     N = len(train_ex)
     nb = math.ceil(N / t.batch_size)
@@ -148,6 +188,8 @@ def train(
 
     model = LogReg(t.n_features, len(labels))
     store = CheckpointStore(run_dir / "checkpoints", keep_top_k=t.keep_top_k, key=_checkpoint_key())
+    if warm_start is not None and not (resume and store.has_last()):
+        _apply_warm_start(model, Path(warm_start), labels, t)
 
     st: dict[str, Any] = dict(step=0, epoch=0, s_in_epoch=0, perm=None, best_val=float("inf"), bad=0,
                               history=[], tokens=0, elapsed=0.0, adam_t=0)
@@ -206,22 +248,43 @@ def train(
             mb_lo = st["s_in_epoch"] * t.grad_accum
             mb_hi = min(nb, mb_lo + t.grad_accum)
 
-            gW = np.zeros_like(model.W)
-            gb = np.zeros_like(model.b)
-            loss_sum, count, tokens = 0.0, 0, 0
-            for k in range(mb_lo, mb_hi):
-                ids = perm[k * t.batch_size:(k + 1) * t.batch_size]
-                batch = [train_ex[i] for i in ids]
-                loss, bW, bb = model.loss_and_grads(batch, y_tr[ids], t.precision)
-                gW += bW
-                gb += bb
-                loss_sum += loss
-                count += len(ids)
-                tokens += sum(len(ex.idx) for ex in batch)
-            gW /= count
-            gb /= count
-            loss_mean = loss_sum / count
-            gnorm = float(np.sqrt((gW * gW).sum() + (gb * gb).sum()))
+            loss_sum, count, tokens = 0.0, 0.0, 0
+            if t.optimizer == "lazy_adamw":
+                parts = []
+                gb = np.zeros_like(model.b)
+                for k in range(mb_lo, mb_hi):
+                    ids = perm[k * t.batch_size:(k + 1) * t.batch_size]
+                    batch = [train_ex[i] for i in ids]
+                    loss, uidx, gWu, bb = model.sparse_loss_and_grads(batch, y_tr[ids], t.precision,
+                                                                      sample_w=w_tr[ids], smoothing=t.label_smoothing)
+                    parts.append((uidx, gWu))
+                    gb += bb
+                    loss_sum += loss
+                    count += float(w_tr[ids].sum())
+                    tokens += sum(len(ex.idx) for ex in batch)
+                uidx_all, gWu_all = _merge_sparse(parts, model.n_classes)
+                gWu_all /= count
+                gb /= count
+                loss_mean = loss_sum / count
+                gnorm = float(np.sqrt((gWu_all * gWu_all).sum() + (gb * gb).sum()))
+                gW = None
+            else:
+                gW = np.zeros_like(model.W)
+                gb = np.zeros_like(model.b)
+                for k in range(mb_lo, mb_hi):
+                    ids = perm[k * t.batch_size:(k + 1) * t.batch_size]
+                    batch = [train_ex[i] for i in ids]
+                    loss, bW, bb = model.loss_and_grads(batch, y_tr[ids], t.precision,
+                                                        sample_w=w_tr[ids], smoothing=t.label_smoothing)
+                    gW += bW
+                    gb += bb
+                    loss_sum += loss
+                    count += float(w_tr[ids].sum())
+                    tokens += sum(len(ex.idx) for ex in batch)
+                gW /= count
+                gb /= count
+                loss_mean = loss_sum / count
+                gnorm = float(np.sqrt((gW * gW).sum() + (gb * gb).sum()))
 
             reason = spike.check(st["step"], loss_mean, gnorm)
             if reason:
@@ -231,11 +294,17 @@ def train(
 
             if t.grad_clip and gnorm > t.grad_clip:
                 scale = np.float32(t.grad_clip / (gnorm + 1e-12))
-                gW *= scale
+                if gW is None:
+                    gWu_all *= scale
+                else:
+                    gW *= scale
                 gb *= scale
 
             lr = lr_at(st["step"], total_steps, t.lr, t.warmup_steps, t.scheduler)
-            model.adamw_step(gW, gb, lr, t.weight_decay)
+            if gW is None:
+                model.adamw_step_lazy(uidx_all, gWu_all, gb, lr, t.weight_decay)
+            else:
+                model.adamw_step(gW, gb, lr, t.weight_decay)
             st["tokens"] += tokens
             st["step"] += 1
             st["s_in_epoch"] += 1
@@ -295,6 +364,11 @@ def train(
         status = "incomplete"
 
     best = store._manifest().get("best")
+    if t.restore_best and best and status != "budget_exceeded":
+        # Save the weights from the best validation-loss epoch, not from the last epoch trained.
+        best_arrays, _ = store.load(best)
+        model.W[...] = best_arrays["W"]
+        model.b[...] = best_arrays["b"]
     tokens_per_sec = st["tokens"] / elapsed_total if elapsed_total > 0 else 0.0
     cost = elapsed_total / 3600.0 * cfg.hardware.gpu_hourly_rate
     result = TrainResult(

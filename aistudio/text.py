@@ -36,6 +36,8 @@ def ngrams(text: str, n_max: int = 2) -> list[str]:
     out = list(toks)
     if n_max >= 2:
         out.extend(f"{a}_{b}" for a, b in zip(toks, toks[1:]))
+    if n_max >= 3:
+        out.extend(f"{a}_{b}_{c}" for a, b, c in zip(toks, toks[1:], toks[2:]))
     return out
 
 

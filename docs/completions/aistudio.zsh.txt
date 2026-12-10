@@ -1,0 +1,28 @@
+#compdef aistudio
+_aistudio() {
+  if (( CURRENT == 2 )); then
+    _values 'command' access audit bench cache compare compare-stats completion create curves data doctor eval export holdout-lock holdout-verify images import jobs keygen keys lock lr-find map-preview map-write migrate model noise-review playground predict presets preview profiles quality queue-labels registry run runs serve settings skill slices spend sweep track train ui verify-bundle versions
+  else
+    case $words[2] in
+    data) _values 'action' inspect split dedupe redact sample import-csv leakage diff version label-queue validate clean stats info classify encrypt scan-pii delete purge ;;
+    runs) _values 'action' list ;;
+    audit) _values 'action' verify ;;
+    registry) _values 'action' list register promote verify rollback ;;
+    track) _values 'action' ingest search tag note compare ;;
+    jobs) _values 'action' submit status logs cancel fetch ;;
+    access) _values 'action' whoami set ;;
+    presets) _values 'action' list show clone validate new train ;;
+    profiles) _values 'action' list show train ;;
+    settings) _values 'action' show get set reset validate use ;;
+    model) _values 'action' card explain calibrate report ;;
+    predict) _values 'action' text batch stream threshold ;;
+    playground) _values 'action' compare prompts-add prompts-list export ;;
+    versions) _values 'action' history tag restore ;;
+    cache) _values 'action' status prune ;;
+    run) _values 'action' show tail compare ;;
+    skill) _values 'action' list new validate pack install ;;
+    keys) _values 'action' issue list revoke ;;
+    esac
+  fi
+}
+compdef _aistudio aistudio

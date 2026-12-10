@@ -1,18 +1,35 @@
 # Limitations
 
-Not implemented, with the reason:
-- **LLM and vision models (LoRA, QLoRA, full fine-tuning, pretrained vision):** torch is not installed and cannot be installed in this environment.
-- **LLM-as-judge:** the judge is an interface. A real judge needs a model; the one here cannot run it.
+## Not implemented, and why
+
+- **LLM and vision models (LoRA, QLoRA, full fine-tuning, pretrained vision):** torch is not installed and cannot be installed in this environment (no package access).
+- **LLM-as-judge:** the judge is an interface only. A real judge needs a model.
 - **GUI wrapper (Tauri or Electron):** no crate cache, so the Rust build cannot fetch dependencies here.
-- **SSH and cloud backends:** no host or account is available.
-- **Keychain key storage:** no keychain library; the key comes from `AISTUDIO_KEY` only.
-- **Encryption of checkpoints, logs, and the spend ledger:** only data files are encrypted.
+- **SSH and cloud backends:** no host or account is available. The job interface runs locally only.
+- **Keychain key storage:** no keychain library. The key comes from `AISTUDIO_KEY` only.
+- **Hosted provider:** not wired. It needs a named provider and a monthly budget, and both have to be chosen by you.
 - **Scraper:** no sites approved (policy in `docs/scraping-policy.md`).
-- **Bayesian search (TPE, GP):** random, grid, and successive halving only.
+- **Bayesian search (TPE, GP):** random, grid and successive halving only.
 - **Gradient checkpointing, bf16, ONNX, GGUF:** need torch or the ONNX/GGUF libraries.
-- **Streaming responses with cancellation:** no generative model to stream.
-- **Name and face PII detection:** not implemented; only the patterns listed in the data-prep guide.
-- **Perceptual near-duplicate detection:** O(n²) comparison; suitable to a few thousand images.
-- **Language detection:** a stopword heuristic for English versus other Latin text. Texts without stopwords are kept as unknown.
-- **Performance:** on 40,000 records one run takes about 8 s on 2 CPUs. AdamW updates take about 29% of that and feature hashing about 10%. Feature results are cached per dataset and settings.
-- **Access control:** solo default is admin; the role file is trusted, not authenticated.
+- **Streaming responses with cancellation:** no generative model to stream from.
+- **Name and face PII detection:** not implemented. Only the patterns in the data-prep guide are detected (emails, phones, addresses, API keys, SSNs, Luhn-valid card numbers).
+- **Progress bars with a plain-text fallback:** not built. Long commands print text only.
+- **Perceptual near-duplicate detection:** O(n²) comparison, suitable for a few thousand images.
+- **Language detection:** a stopword heuristic for English against other Latin text. Texts without stopwords are kept as unknown.
+
+## Limits of what is built
+
+- **Lazy AdamW** (`optimizer = "lazy_adamw"`, opt-in) updates only the features present in each batch. It is not the same optimizer as dense AdamW: it matches it only when every feature appears in every step. Measured on the benchmark data it was faster but less accurate, so it is off by default.
+- **Trigram features** (`ngram_max = 3`) are opt-in. On the benchmark data they were not clearly better than bigrams.
+- **Label smoothing** is available but was measured worse on the benchmark data (0.773 against 0.811 validation). It is off by default.
+- **`balanced-v2`** is proposed, not the default. Its test accuracy has not been reported, and it will not become the default without more evidence on other data.
+- **Exit codes** come from the shared table, and `main` maps unexpected exceptions to them. Individual command handlers still return their own codes in some places, so a few commands may return 1 where 2 would be more precise.
+- **Access control:** the roles file is trusted, not authenticated. Anyone who can edit `.aistudio/roles.json` can grant themselves admin. The solo default is admin.
+- **API keys** are stored in a local file as SHA-256 hashes. There are no user accounts, no TLS, and no key-management service. Serving is loopback only, so exposing it beyond the machine would need a reverse proxy you configure yourself.
+- **Audit log** is plain text inside a hash chain. Anyone with file access can read it. It records hashes for deletions, not record text.
+- **Deletion** removes records from the plaintext and encrypted copies and taints the runs that trained on them. A model that memorized deleted data stays tainted until you retrain it or record a documented exception.
+- **Performance:** on 40,000 records, one run takes about 8 s on 2 CPUs. AdamW updates take about 29% of that and feature hashing about 10%. Feature results are cached per dataset and settings.
+
+## Benchmark caveat
+
+Every measured number in this project comes from one synthetic dataset (`hard.jsonl`, 18,000 records, 12 classes, 12% label noise), plus the built-in demo data. They show relative behaviour on that data, not real-world accuracy. Profile defaults may not transfer to other data. Test accuracy is reported only when asked, and no demo-data result is presented as real.

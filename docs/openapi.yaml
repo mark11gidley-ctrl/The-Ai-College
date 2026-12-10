@@ -1,10 +1,21 @@
 openapi: 3.0.3
 info:
   title: AI Studio local serving API
-  version: "0.1.0"
-  description: Loopback-only. No authentication; the server refuses non-loopback binds.
+  version: "0.2.0"
+  description: >-
+    Loopback only. The server refuses non-loopback binds, and it serves plain HTTP (no TLS).
+    When a keys file is configured (`serve --api-keys`, or the default `.aistudio/api_keys.json` if it exists),
+    `/predict` and `/metrics` require `Authorization: Bearer <key>` with the `classify` scope. Without a
+    keys file, they are open to loopback callers. `/health` never requires a key. Keys come from
+    `aistudio keys issue`. Each key has its own rate limit.
 servers:
   - url: http://127.0.0.1:8765
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: API key from `aistudio keys issue`, scope `classify`. Required only when a keys file is configured.
 paths:
   /health:
     get:
@@ -22,6 +33,8 @@ paths:
   /predict:
     post:
       summary: Classify one text
+      security:
+        - bearerAuth: []
       parameters:
         - in: header
           name: X-Request-Id
@@ -51,12 +64,18 @@ paths:
                   label: {type: string}
                   probs: {type: object, additionalProperties: {type: number}}
         "400": {description: invalid JSON or empty text}
+        "401": {description: key missing, unknown, revoked or expired (keys file configured only)}
+        "403": {description: key lacks the classify scope (keys file configured only)}
         "404": {description: unknown model}
         "413": {description: body over 64 KB}
-        "429": {description: rate limit exceeded}
+        "429": {description: rate limit exceeded (global or per key)}
         "500": {description: internal error; the body names only the exception type}
   /metrics:
     get:
-      summary: Request, error, and latency counters
+      summary: Request, error, latency and denial counters
+      security:
+        - bearerAuth: []
       responses:
-        "200": {description: metrics}
+        "200": {description: metrics, including auth_denied and key_rate_limited counts}
+        "401": {description: key missing, unknown, revoked or expired (keys file configured only)}
+        "403": {description: key lacks the classify scope (keys file configured only)}

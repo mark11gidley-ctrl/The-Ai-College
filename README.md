@@ -1,32 +1,137 @@
 # The Ai College
 
 A local, privacy-first studio for building and training small specialist text classifiers.
-Everything runs on your machine. No data leaves it unless you add a provider yourself.
+Everything runs on your machine. Nothing leaves it unless you turn on a network feature yourself
+(see "Network and secrets" below). Run every command from the repository root.
 
-## Specialist presets
-
-Each preset is a named label set, a tuned training configuration, and a generated demo dataset.
-Replace the demo data with real labelled examples before relying on a model.
+## Quick start
 
     python3 -m aistudio presets list
-    python3 -m aistudio presets show sentiment
-    python3 -m aistudio presets new support-triage ./my-support-bot
-    python3 -m aistudio presets train support-triage ./my-support-bot/data.jsonl ./my-support-bot/run
+    python3 -m aistudio presets new support-triage ./my-bot --per-label 30
+    python3 -m aistudio presets train support-triage ./my-bot/data.jsonl ./my-bot/run
+    python3 -m aistudio data validate ./my-bot/data.jsonl
+    python3 -m aistudio eval ./my-bot/run ./my-bot/data.jsonl
+    python3 -m aistudio curves ./my-bot/run
+    python3 -m aistudio doctor
+
+The `presets new` data is generated demo data. Replace it with real labelled examples before you rely on
+any number the model reports. `presets train` says `"data_kind": "demo"` in its output for that reason.
 
 Built-in presets: `support-triage`, `sentiment`, `intake-router`, `tutor-topic`, `code-router`,
-`recipe-tagger`. Training refuses labels that are not in the preset, rather than guessing.
+`recipe-tagger`, `email-intent`, `legal-clause-type`, `medical-intake-urgency`, `meeting-action-tagger`,
+`product-review-aspect`, `code-review-severity`. Training refuses labels that are not in the preset.
+
+## Guided creation
+
+    python3 -m aistudio create --profile balanced --data ./my-bot/data.jsonl --run-dir ./my-bot/run --dry-run
+    python3 -m aistudio create --profile balanced --data ./my-bot/data.jsonl --run-dir ./my-bot/run
+
+`create` checks the data first and stops before training if the check fails. It never promotes a model.
+See `docs/how-to-build-a-good-specialist.md` for the full workflow.
+
+## Profiles and benchmarks
+
+    python3 -m aistudio profiles list
+    python3 -m aistudio profiles show balanced --classes 12
+    python3 -m aistudio bench --profile balanced --data data.jsonl --seeds 0 1 2
+
+| Profile | Version | Notes |
+|---|---|---|
+| `balanced` | 1 | Default. Unchanged. |
+| `balanced-v2` | 2 | Same settings with best-epoch restore and lazy AdamW. Proposed; not the default. |
+| `baseline-fast` | 1 | Quick first result. |
+| `low-memory` | 1 | For small machines. |
+| `thorough` | 1 | More search, slower. |
+
+`bench` reports validation accuracy as mean ± sd over seeds and refuses fewer than three seeds.
+Pass `--report-test` only for the final number. Options can be overridden with `--set KEY=VALUE`.
+
+## Data quality and evaluation
+
+    python3 -m aistudio data scan-pii ./data.jsonl
+    python3 -m aistudio quality --out ./quality.csv ./data.jsonl
+    python3 -m aistudio noise-review --out ./suspects.csv ./data.jsonl
+    python3 -m aistudio holdout-lock --lock ./holdout.lock ./data.jsonl
+    python3 -m aistudio holdout-verify --lock ./holdout.lock ./data.jsonl
+    python3 -m aistudio slices ./run ./data.jsonl
+    python3 -m aistudio compare-stats RUN_A RUN_B ./data.jsonl
+    python3 -m aistudio model report ./run ./data.jsonl --out ./report.md --format markdown
+
+`quality` and `noise-review` write new files and never edit your data. `holdout-lock` refuses to change an
+existing lock. `compare-stats` uses a paired bootstrap, so two runs are compared on the same examples.
+`curves` shows the best epoch and whether early stopping fired.
+
+## Serving, keys and the web UI
+
+    python3 -m aistudio keys issue app-1 --scope classify --days 30
+    python3 -m aistudio keys list
+    python3 -m aistudio keys revoke app-1
+    python3 -m aistudio serve MODEL_NAME --api-keys .aistudio/api_keys.json
+    python3 -m aistudio ui --port 8080
+
+- `keys issue` prints the key once. Only its hash is stored. Keys have scopes and an expiry (1 to 365 days).
+- When a keys file exists, `/predict` and `/metrics` need `Authorization: Bearer <key>` with the `classify`
+  scope. Each key has its own rate limit.
+- `serve` and `ui` bind to loopback only. They refuse any other address.
+- Issuing and revoking keys needs the `configure` permission (admin by default).
+
+## Skill packs
+
+    python3 -m aistudio skill list
+    python3 -m aistudio skill new support-bot --labels billing,shipping,returns --out ./packs
+    python3 -m aistudio skill validate ./packs/support-bot
+    python3 -m aistudio skill pack ./packs/support-bot --out ./support-bot.json
+    python3 -m aistudio skill install builtin:review-sentiment --dir ./installed
+
+A pack is JSON with a SHA-256 checksum for each file. Validation rejects unknown keys, secret-like
+values and executable content. `install` copies files and never runs them, and it refuses to overwrite
+an existing folder.
+
+## Scripting, exit codes and roles
+
+Every command takes `--json`. The output is one object: `{"exit_code", "ok", "output", "error"}`.
+
+| Code | Meaning |
+|---|---|
+| 0 | success |
+| 1 | user error (missing file, bad arguments) |
+| 2 | validation failure |
+| 3 | blocked by a safety check, including a role denial |
+| 4 | internal error |
+
+Roles are `viewer` (read), `trainer` (train, eval, classify, register) and `admin` (everything, including
+delete, purge, promote, rollback, encrypt and configure). The current user comes from `AISTUDIO_USER`. With
+no roles file, the user is admin. Use `access whoami` to check. Every denial is written to the audit log.
 
 ## Engine
 
-- Hashed 1–3-gram features, numpy logistic regression with AdamW, cosine or linear warmup schedules.
-- Checkpointing with exact resume, and SIGTERM preemption.
-- Optional AES-256-GCM encryption at rest (set `AISTUDIO_KEY`), covering checkpoints, model weights and the spend ledger.
-- Data validation, PII scanning and redaction, dataset classification, retention and deletion.
-- Evaluation (accuracy, macro-F1, NLL), sweeps (grid, random, successive halving, TPE-style), model registry, loopback-only serving, experiment tracking, and a hash-chained audit log.
-- A hosted-provider adapter with a monthly token budget, retries and usage recording (no provider is wired in by default).
+- Hashed 1–2-gram features. Trigrams are opt-in with `ngram_max = 3`. Numpy logistic regression with AdamW,
+  or lazy AdamW (opt-in, see limitations), warmup then cosine, linear or constant schedules.
+- Options: label smoothing, balanced class weights, and best-epoch restore (`restore_best`).
+- Checkpoints with exact resume, SIGTERM preemption, and a spike detector.
+- AES-256-GCM encryption at rest when `AISTUDIO_KEY` is set. It covers data files, checkpoints, the spend
+  ledger and bundles. The audit log is plain text by design, so that its hash chain stays readable.
+- Data validation, PII scanning and redaction, dataset classification, retention, and deletion with taint
+  tracking for runs that used the deleted records.
+- Evaluation with accuracy, macro-F1, NLL, slice metrics, paired bootstrap, and temperature-scaled
+  calibration with ECE.
+- Model registry with safetensors export, checksums, promote, rollback and tags. Export bundles (`.aisb`)
+  are verified before import.
+- A hash-chained audit log, checked with `audit verify`.
+
+## Network and secrets
+
+- Webhook notifications and the hosted-provider transport are off by default. They refuse to send unless
+  `privacy.network_allowed` is turned on in settings.
+- No provider is wired in by default.
+- Secrets come only from environment variables. Config files may reference them as `${env:NAME}`, and
+  literal secrets are rejected.
 
 ## Development
 
     python3 -m pytest -q
 
-See `docs/` for the quickstart, data-prep guide, privacy and retention notes, and the config reference.
+The suite currently has 309 tests. `docs/STATUS.md` has what is done and what is blocked, and
+`docs/limitations.md` lists what is not implemented and why. Other docs: quickstart, data-prep guide,
+privacy and retention, config reference, cost guide, serving, openapi.yaml, the manual test script, and
+the shell completion scripts in `docs/completions/`.

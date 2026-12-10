@@ -20,6 +20,7 @@ import os
 import platform
 import shutil
 import sys
+from typing import Any
 import tempfile
 from pathlib import Path
 
@@ -63,6 +64,8 @@ def _audit(args) -> AuditLog:
 
 def _read(path: Path, args, action: str):
     """Read records, decrypting .enc files, and audit the read when the data is sensitive."""
+    from aistudio.security.gate import gate
+    gate("read", str(path))
     base = _base(path)
     meta = read_meta(base)
     if path.suffix == ".enc":
@@ -80,6 +83,8 @@ def _read(path: Path, args, action: str):
 
 
 def _write(records, out: Path, args, action: str, classification: str | None):
+    from aistudio.security.gate import gate
+    gate("train", str(out))
     write_records(records, out)
     if classification:
         write_meta(out, classification)
@@ -136,6 +141,8 @@ def cmd_data_info(args) -> int:
 
 
 def cmd_data_classify(args) -> int:
+    from aistudio.security.gate import gate
+    gate("classify", args.file)
     base = _base(Path(args.file))
     if not base.exists():
         raise FileNotFoundError(base)
@@ -148,6 +155,8 @@ def cmd_data_classify(args) -> int:
 
 
 def cmd_data_encrypt(args) -> int:
+    from aistudio.security.gate import gate
+    gate("encrypt", args.file)
     src = Path(args.file)
     out = encrypt_file(src, load_key())
     _audit(args).append("owner", "encrypt", str(src), {"output": out.name})
@@ -178,6 +187,8 @@ def cmd_data_scan_pii(args) -> int:
 
 
 def cmd_data_delete(args) -> int:
+    from aistudio.security.gate import gate
+    gate("delete", args.file)
     path = _base(Path(args.file))
     ids = [i for i in args.ids.split(",") if i]
     if not args.yes:
@@ -194,6 +205,8 @@ def cmd_data_delete(args) -> int:
 
 
 def cmd_data_purge(args) -> int:
+    from aistudio.security.gate import gate
+    gate("purge", args.root)
     expired = find_expired(args.root)
     if not args.yes:
         print(json.dumps({"expired": [str(p) for p in expired],
@@ -281,7 +294,7 @@ def cmd_audit_verify(args) -> int:
         print(f"audit log intact: {args.log}")
         return 0
     print(f"audit log broken at line {bad}: {args.log}", file=sys.stderr)
-    return 1
+    return 2  # validation failure: the hash chain does not verify
 
 
 def cmd_keygen(args) -> int:
@@ -292,12 +305,14 @@ def cmd_keygen(args) -> int:
 
 
 def cmd_doctor(args) -> int:
-    checks = []
+    """Health checks. Each failing check prints one fix. Key values are never printed."""
+    checks: list[tuple[str, bool, str, str]] = []  # name, ok, detail, fix
 
-    def add(name, ok, detail):
-        checks.append((name, ok, detail))
+    def add(name, ok, detail, fix=""):
+        checks.append((name, ok, detail, "" if ok else fix))
 
-    add("python >= 3.10", sys.version_info >= (3, 10), platform.python_version())
+    add("python >= 3.10", sys.version_info >= (3, 10), platform.python_version(),
+        "install Python 3.10 or newer")
     required = ("numpy", "yaml")
     optional = ("pyarrow", "torch", "safetensors", "PIL", "cryptography")
     for mod in required + optional:
@@ -306,13 +321,54 @@ def cmd_doctor(args) -> int:
             add(f"module {mod}", True, getattr(m, "__version__", "ok"))
         except ImportError:
             if mod in required:
-                add(f"module {mod}", False, "MISSING (required)")
+                add(f"module {mod}", False, "MISSING (required)", f"pip install {mod} (needs network access)")
             else:
                 add(f"module {mod}", True, "not installed (optional)")
-    key_set = bool(os.environ.get("AISTUDIO_KEY"))
-    add("AISTUDIO_KEY", True, "set" if key_set else "not set (needed only for encrypted files)")
-    free_gb = shutil.disk_usage(Path.cwd()).free / 1e9
-    add("free disk >= 5 GB", free_gb >= 5, f"{free_gb:.1f} GB")
+
+    key = os.environ.get("AISTUDIO_KEY", "")
+    if not key:
+        add("AISTUDIO_KEY", True, "not set (needed only for encrypted files)")
+    else:
+        import base64
+        try:
+            raw = base64.b64decode(key, validate=True)
+            ok = len(raw) == 32
+            add("AISTUDIO_KEY", ok, "set, 32-byte key" if ok else f"set, but decodes to {len(raw)} bytes",
+                "regenerate with `python3 -m aistudio keygen` and export it")
+        except ValueError:
+            add("AISTUDIO_KEY", False, "set, but not valid base64 (value not shown)",
+                "regenerate with `python3 -m aistudio keygen` and export it")
+
+    cache_dir = Path(os.environ.get("AISTUDIO_CACHE", ".aistudio/cache"))
+    runs_dir = Path("runs")
+    for label, folder in (("cache dir", cache_dir), ("runs dir", runs_dir), ("working dir", Path.cwd())):
+        probe = folder if folder.exists() else folder.parent if folder.parent.exists() else Path.cwd()
+        free_gb = shutil.disk_usage(probe).free / 1e9
+        add(f"free disk for {label} >= 5 GB", free_gb >= 5, f"{free_gb:.1f} GB at {probe}",
+            "free disk space or point AISTUDIO_CACHE at a larger drive")
+
+    if cache_dir.exists():
+        entries = [d for d in cache_dir.iterdir() if d.is_dir() and not d.name.startswith(".")]
+        broken = []
+        for d in entries:
+            try:
+                for name in ("idx.npy", "val.npy", "offs.npy"):
+                    __import__("numpy").load(d / name, mmap_mode="r")
+            except (OSError, ValueError):
+                broken.append(d.name)
+        add("feature cache", not broken, f"{len(entries)} entries" + (f", {len(broken)} unreadable" if broken else ""),
+            "remove the unreadable entry folders under the cache directory by hand (no prune command yet)")
+    else:
+        add("feature cache", True, "no cache yet")
+
+    audit_path = DEFAULT_AUDIT
+    if audit_path.exists():
+        ok, bad_line = AuditLog(audit_path).verify()
+        add("audit chain", bool(ok), "intact" if ok else f"broken at entry {bad_line}",
+            "do not edit the audit log; restore it from backup and run `audit verify`")
+    else:
+        add("audit chain", True, "no audit log yet")
+
     add("cpu count", True, str(os.cpu_count()))
     try:
         mem_kb = next(int(line.split()[1]) for line in Path("/proc/meminfo").read_text().splitlines()
@@ -322,9 +378,14 @@ def cmd_doctor(args) -> int:
         add("RAM", True, "unknown")
     gpu = shutil.which("nvidia-smi") is not None
     add("GPU", True, "nvidia-smi found" if gpu else "none (CPU-only; local CPU training only)")
-    for name, ok, detail in checks:
+
+    failures = 0
+    for name, ok, detail, fix in checks:
         print(f"[{'ok' if ok else '!!'}] {name}: {detail}")
-    return 0 if all(ok for _, ok, _ in checks) else 1
+        if not ok:
+            failures += 1
+            print(f"     fix: {fix}")
+    return 0 if failures == 0 else 1
 
 
 # ---------- parser --------------------------------------------------------
@@ -334,6 +395,8 @@ def build_parser() -> argparse.ArgumentParser:
     audit_default = {"default": str(DEFAULT_AUDIT)}
 
     d = sub.add_parser("data", help="dataset commands").add_subparsers(dest="action", required=True)
+    from aistudio.data.tools_cli import add_data_commands
+    add_data_commands(d)
     v = d.add_parser("validate"); v.add_argument("file"); v.set_defaults(fn=cmd_data_validate)
     c = d.add_parser("clean"); c.add_argument("file"); c.add_argument("-o", "--output", required=True)
     c.add_argument("--no-redact", action="store_true"); c.add_argument("--wordlist")
@@ -402,17 +465,80 @@ def build_parser() -> argparse.ArgumentParser:
     add_commands(sub)
     from aistudio.presets import add_commands as add_preset_commands
     add_preset_commands(sub)
+    from aistudio.profiles import add_commands as add_profile_commands
+    add_profile_commands(sub)
+    from aistudio.bench import add_commands as add_bench_commands
+    add_bench_commands(sub)
+    from aistudio.settings import add_commands as add_settings_commands
+    add_settings_commands(sub)
+    from aistudio.eval.report_cli import add_model_commands
+    add_model_commands(sub)
+    from aistudio.inference_cli import add_inference_commands
+    add_inference_commands(sub)
+    from aistudio.maint_cli import add_maintenance_commands
+    add_maintenance_commands(sub)
+    from aistudio.train_cli import add_train_tool_commands
+    add_train_tool_commands(sub)
+    from aistudio.data.quality_cli import add_quality_commands
+    add_quality_commands(sub)
+    from aistudio.eval.advanced_cli import add_advanced_eval_commands
+    add_advanced_eval_commands(sub)
+    from aistudio.skill_cli import add_skill_commands
+    add_skill_commands(sub)
+    from aistudio.ui_cli import add_ui_command
+    add_ui_command(sub)
+    from aistudio.keys_cli import add_key_commands
+    add_key_commands(sub)
     sub.add_parser("doctor", help="check hardware, libraries, and disk").set_defaults(fn=cmd_doctor)
     return p
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    """Entry point. Exit codes follow aistudio/exitcodes.py. With --json anywhere on the command line,
+    stdout is one JSON object: {"exit_code", "ok", "output", "error"}. `output` is the command's own JSON
+    when it printed JSON, otherwise its text lines."""
+    import contextlib
+    import io
+    from aistudio import exitcodes as X
+    argv = list(sys.argv[1:] if argv is None else argv)
+    json_mode = "--json" in argv
+    clean = [a for a in argv if a != "--json"]  # --json is handled here, for every command
     try:
-        return args.fn(args)
+        args = build_parser().parse_args(clean)
+    except SystemExit as exc:
+        return X.OK if exc.code in (0, None) else X.USER_ERROR
+    if json_mode and hasattr(args, "json"):
+        args.json = True  # commands that have their own JSON output switch it on
+
+    out_buf, err_buf = io.StringIO(), io.StringIO()
+    code = X.OK
+    try:
+        with contextlib.redirect_stdout(out_buf if json_mode else sys.stdout), \
+                contextlib.redirect_stderr(err_buf if json_mode else sys.stderr):
+            rc = args.fn(args)
+            code = X.OK if rc is None else int(rc)
     except (DataValidationError, ValueError, FileNotFoundError, PolicyError, CryptoError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 2
+        code = X.code_for(exc)
+        print(f"error: {exc}", file=sys.stderr if not json_mode else err_buf)
+    except PermissionError as exc:
+        code = X.BLOCKED
+        print(f"blocked: {exc}", file=sys.stderr if not json_mode else err_buf)
+    except KeyboardInterrupt:
+        code = X.USER_ERROR
+    except Exception as exc:  # noqa: BLE001 - last resort, reported as an internal error
+        code = X.INTERNAL
+        print(f"internal error: {type(exc).__name__}: {exc}", file=sys.stderr if not json_mode else err_buf)
+
+    if json_mode:
+        text = out_buf.getvalue().strip()
+        try:
+            output: Any = json.loads(text) if text else None
+        except json.JSONDecodeError:
+            output = text.splitlines()
+        envelope = {"exit_code": code, "ok": code == X.OK, "output": output,
+                    "error": err_buf.getvalue().strip() or None}
+        sys.stdout.write(json.dumps(envelope, indent=2, default=str) + "\n")
+    return code
 
 
 if __name__ == "__main__":

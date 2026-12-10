@@ -92,25 +92,35 @@ class LogReg:
         contrib = W[:, flat_idx] * flat_val              # C x nnz
         return self._row_sums(contrib, starts, lengths, len(batch)).T + b
 
-    def loss_and_grads(self, batch: list[Example], y: np.ndarray, precision: str = "fp32"):
-        """Sum of per-example cross-entropy and summed gradients (not averaged).
-
-        Vectorised over the whole batch: one gather for the forward pass and one weighted
-        bincount per class for the gradient. Same maths as the per-example form it replaces.
-        """
+    def _forward_probs(self, batch, y, precision, smoothing):
         W, b = self._weights_for_forward(precision)
         flat_idx, flat_val, rows, starts, lengths = self._flatten(batch)
         n = len(batch)
         if flat_idx.size == 0:
             z = np.tile(b, (n, 1)).astype(np.float32)
         else:
-            contrib = W[:, flat_idx] * flat_val
-            z = self._row_sums(contrib, starts, lengths, n).T + b
+            z = self._row_sums(W[:, flat_idx] * flat_val, starts, lengths, n).T + b
         p = softmax(z.astype(np.float64))
-        ar = np.arange(n)
-        loss = float(-np.log(np.maximum(p[ar, y], 1e-12)).sum())
-        g = p.astype(np.float32)
-        g[ar, y] -= 1.0                                   # n x C
+        C = self.n_classes
+        q = np.zeros_like(p)
+        q[np.arange(n), y] = 1.0
+        if smoothing:
+            q = (1.0 - smoothing) * q + smoothing / C   # smoothed targets; gradient is p - q
+        return p, q, flat_idx, flat_val, rows
+
+    def loss_and_grads(self, batch: list[Example], y: np.ndarray, precision: str = "fp32",
+                       sample_w: np.ndarray | None = None, smoothing: float = 0.0):
+        """Sum of per-example cross-entropy and summed gradients (not averaged). Dense over features.
+
+        sample_w scales each example's loss and gradient (class weighting). smoothing mixes the one-hot
+        target with the uniform distribution. Vectorised: one gather for the forward pass and one
+        weighted bincount per class for the gradient.
+        """
+        p, q, flat_idx, flat_val, rows = self._forward_probs(batch, y, precision, smoothing)
+        n = len(batch)
+        w = np.ones(n) if sample_w is None else np.asarray(sample_w, dtype=np.float64)
+        loss = float(-(w[:, None] * q * np.log(np.maximum(p, 1e-12))).sum())
+        g = ((p - q) * w[:, None]).astype(np.float32)     # n x C
         gb = g.sum(axis=0)
         gW = np.zeros_like(self.W)
         if flat_idx.size:
@@ -118,6 +128,25 @@ class LogReg:
             for c in range(self.n_classes):
                 gW[c] = np.bincount(flat_idx, weights=w_nnz[:, c], minlength=self.n_features)
         return loss, gW, gb
+
+    def sparse_loss_and_grads(self, batch: list[Example], y: np.ndarray, precision: str = "fp32",
+                              sample_w: np.ndarray | None = None, smoothing: float = 0.0):
+        """Same maths as loss_and_grads, but the weight gradient is returned only for the features
+        that occur in the batch: (loss, uidx, gWu, gb) with gWu of shape (C, len(uidx))."""
+        p, q, flat_idx, flat_val, rows = self._forward_probs(batch, y, precision, smoothing)
+        n = len(batch)
+        w = np.ones(n) if sample_w is None else np.asarray(sample_w, dtype=np.float64)
+        loss = float(-(w[:, None] * q * np.log(np.maximum(p, 1e-12))).sum())
+        g = ((p - q) * w[:, None]).astype(np.float32)
+        gb = g.sum(axis=0)
+        if flat_idx.size == 0:
+            return loss, np.zeros(0, np.int64), np.zeros((self.n_classes, 0), np.float32), gb
+        uidx, inv = np.unique(flat_idx, return_inverse=True)
+        gWu = np.zeros((self.n_classes, uidx.size), dtype=np.float32)
+        w_nnz = g[rows] * flat_val[:, None]
+        for c in range(self.n_classes):
+            gWu[c] = np.bincount(inv, weights=w_nnz[:, c], minlength=uidx.size)
+        return loss, uidx, gWu, gb
 
     def predict(self, batch: list[Example]) -> np.ndarray:
         return self.logits(batch).argmax(axis=1)
@@ -144,6 +173,30 @@ class LogReg:
                 update += weight_decay * p
             update *= lr
             p -= update.astype(np.float32)
+
+    def adamw_step_lazy(self, uidx: np.ndarray, gWu: np.ndarray, gb: np.ndarray, lr: float,
+                        weight_decay: float, beta1: float = 0.9, beta2: float = 0.999, eps: float = 1e-8) -> None:
+        """Lazy AdamW: only the features in uidx are updated (moments and weights), so the cost per step
+        scales with the features in the batch, not with n_features. Features that do not occur in a step
+        keep their moments unchanged for that step. This is not identical to dense AdamW when some
+        features are absent from a batch; it is identical when every feature is present in every step."""
+        self.t += 1
+        bc1 = 1 - beta1 ** self.t
+        bc2 = 1 - beta2 ** self.t
+        if uidx.size:
+            m = self.mW[:, uidx] * beta1 + (1 - beta1) * gWu
+            v = self.vW[:, uidx] * beta2 + (1 - beta2) * np.square(gWu)
+            self.mW[:, uidx] = m
+            self.vW[:, uidx] = v
+            update = (m / bc1) / (np.sqrt(v / bc2) + eps)
+            if weight_decay:
+                update += weight_decay * self.W[:, uidx]
+            self.W[:, uidx] -= (lr * update).astype(np.float32)
+        self.mb *= beta1
+        self.mb += (1 - beta1) * gb
+        self.vb *= beta2
+        self.vb += (1 - beta2) * np.square(gb)
+        self.b -= (lr * (self.mb / bc1) / (np.sqrt(self.vb / bc2) + eps)).astype(np.float32)
 
     # ---- state (de)serialisation --------------------------------------
     def state_arrays(self) -> dict[str, np.ndarray]:

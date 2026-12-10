@@ -80,7 +80,7 @@ def test_webhook_notification_is_delivered_to_a_local_server():
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{srv.server_address[1]}/hook"
     try:
-        status = notify(url, {"event": "run_failed", "run": "r1"})
+        status = notify(url, {"event": "run_failed", "run": "r1"}, network_allowed=True)
     finally:
         srv.shutdown()
     assert status == 204 and received["body"]["event"] == "run_failed"
@@ -88,4 +88,4 @@ def test_webhook_notification_is_delivered_to_a_local_server():
 
 def test_notify_rejects_non_http_urls():
     with pytest.raises(ValueError):
-        notify("file:///etc/passwd", {})
+        notify("file:///etc/passwd", {}, network_allowed=True)

@@ -32,7 +32,7 @@ use `${env:NAME}` to read an environment variable.
 | `patience` | int | `3` |
 | `spike_factor` | float | `4.0` |
 | `seed` | int | `0` |
-| `ngram_max` | int | `2` |
+| `ngram_max` | int | `2` (allowed: 1, 2 or 3; 3 adds word trigrams and is opt-in) |
 | `n_features` | int | `65536` |
 
 ## `eval`

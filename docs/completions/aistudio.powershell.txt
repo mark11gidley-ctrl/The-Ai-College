@@ -1,0 +1,5 @@
+Register-ArgumentCompleter -Native -CommandName aistudio -ScriptBlock {
+  param($wordToComplete, $commandAst)
+  @('access', 'audit', 'bench', 'cache', 'compare', 'compare-stats', 'completion', 'create', 'curves', 'data', 'doctor', 'eval', 'export', 'holdout-lock', 'holdout-verify', 'images', 'import', 'jobs', 'keygen', 'keys', 'lock', 'lr-find', 'map-preview', 'map-write', 'migrate', 'model', 'noise-review', 'playground', 'predict', 'presets', 'preview', 'profiles', 'quality', 'queue-labels', 'registry', 'run', 'runs', 'serve', 'settings', 'skill', 'slices', 'spend', 'sweep', 'track', 'train', 'ui', 'verify-bundle', 'versions') | Where-Object { $_ -like "$wordToComplete*" } | ForEach-Object {
+    [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_) }
+}
