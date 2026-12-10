@@ -135,3 +135,7 @@ The suite currently has 309 tests. `docs/STATUS.md` has what is done and what is
 `docs/limitations.md` lists what is not implemented and why. Other docs: quickstart, data-prep guide,
 privacy and retention, config reference, cost guide, serving, openapi.yaml, the manual test script, and
 the shell completion scripts in `docs/completions/`.
+
+## License
+
+MIT. See `LICENSE`.
