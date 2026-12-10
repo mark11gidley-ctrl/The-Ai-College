@@ -1,0 +1,13 @@
+# Changelog
+
+## 0.1.0 (unreleased)
+
+- Model families: numpy logistic regression (default), hashed-embedding bag family, multi-label with per-label thresholds, Platt and isotonic calibration.
+- Explainability and monitoring: per-prediction contributions, global importance, error export, PSI/KS drift, opt-in prediction log.
+- Data platform: TSV, XLSX (optional extra), manifest importers; agreement statistics; adjudication; Label Studio export; uncertainty ranking; dataset cards; streaming MinHash dedupe; templated synthetic data with holdout guard; record diff.
+- Evaluation and safety: regression snapshots, safety probes, fairness disparity checks, judge with rubric hash, model cards (Markdown and HTML).
+- Experiments: holdout-verified leaderboard, notebook export, retrain check with exit codes.
+- Security: local accounts with scrypt, key rotation with rollback, encrypted backup, detector interface, data-subject export.
+- Compute and cost: SSH backend with detached jobs, cloud backend behind an optional client, cost preflight, fixture transport for replay.
+- Data sourcing: approved-domain only, robots.txt, rate limits, provenance, takedown.
+- Packaging: Dockerfile (non-root), CI workflow (manual trigger), release checklist.

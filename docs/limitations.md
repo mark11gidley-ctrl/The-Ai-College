@@ -9,7 +9,7 @@
 - **Keychain key storage:** no keychain library. The key comes from `AISTUDIO_KEY` only.
 - **Hosted provider:** not wired. It needs a named provider and a monthly budget, and both have to be chosen by you.
 - **Scraper:** no sites approved (policy in `docs/scraping-policy.md`).
-- **Bayesian search (TPE, GP):** random, grid and successive halving only.
+- **Bayesian search:** a simplified discrete TPE (`tpe_search` in `aistudio/sweep.py`, tested in `tests/test_tpe.py`) is included. Gaussian-process search and an Optuna backend are not built.
 - **Gradient checkpointing, bf16, ONNX, GGUF:** need torch or the ONNX/GGUF libraries.
 - **Streaming responses with cancellation:** no generative model to stream from.
 - **Name and face PII detection:** not implemented. Only the patterns in the data-prep guide are detected (emails, phones, addresses, API keys, SSNs, Luhn-valid card numbers).

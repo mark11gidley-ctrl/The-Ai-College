@@ -22,10 +22,18 @@ def _inputs(tmp_path):
     return cfg, data
 
 
-def test_ssh_and_cloud_backends_say_why_they_are_unavailable():
-    with pytest.raises(NotImplementedError, match="host"):
-        SshBackend()
-    with pytest.raises(NotImplementedError, match="account"):
+def test_ssh_backend_refuses_unsafe_host_and_paths():
+    with pytest.raises(TypeError):
+        SshBackend()  # host and remote root are required
+    with pytest.raises(ValueError):
+        SshBackend("bad host; rm -rf /", "/srv/jobs")
+    with pytest.raises(ValueError):
+        SshBackend("ok-host", "relative/path")
+
+
+def test_cloud_backend_refuses_without_a_client():
+    from aistudio.jobs import MissingExtra
+    with pytest.raises(MissingExtra, match="CloudClient"):
         CloudBackend()
 
 

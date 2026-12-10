@@ -1,15 +1,16 @@
 """Job interface: submit, status, logs, cancel, fetch. The app does not depend on the backend.
 
-Implemented: LocalBackend. Its job runs in a wrapper process that forwards SIGTERM to the
-training process, so cancel triggers a checkpoint (the preemption path) rather than losing work.
-
-Not implemented: SshBackend and CloudBackend. They raise NotImplementedError with the reason,
-because this environment has no network and no remote host or cloud account.
+LocalBackend runs jobs on this machine in a wrapper process that forwards SIGTERM to training, so
+cancel checkpoints instead of losing work. SshBackend runs jobs on a host you configure through ssh
+and scp, or through an injected runner (the tests use a local fake host). CloudBackend delegates to a
+CloudClient you provide; no cloud client ships with this package, and without one it refuses.
 """
 from __future__ import annotations
 
 import json
 import os
+import re
+import shlex
 import signal
 import subprocess
 import sys
@@ -17,6 +18,7 @@ import time
 import uuid
 from abc import ABC, abstractmethod
 from pathlib import Path
+from typing import Callable
 
 from aistudio.config import RunConfig  # noqa: F401  (kept for typing consumers)
 
@@ -114,24 +116,157 @@ class LocalBackend(JobBackend):
         raise TimeoutError(f"job {job_id} still running after {timeout}s")
 
 
-class SshBackend(JobBackend):
-    def __init__(self, *_, **__):
-        raise NotImplementedError("SSH backend needs a reachable host; none is available in this environment")
+HOST_RE = re.compile(r"^[A-Za-z0-9._@-]+$")
 
-    def submit(self, spec): raise NotImplementedError
-    def status(self, job_id): raise NotImplementedError
-    def logs(self, job_id): raise NotImplementedError
-    def cancel(self, job_id): raise NotImplementedError
-    def fetch(self, job_id): raise NotImplementedError
+
+def _subprocess_runner(argv: list[str]) -> tuple[int, str]:
+    p = subprocess.run(argv, capture_output=True, text=True, timeout=300)
+    return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+
+class SshBackend(JobBackend):
+    """Runs jobs on a remote host. Paths in the spec are remote paths; the host must already have the
+    config and data. Remote layout: <remote_root>/<job_id>/ with job.json, stdout.log, pid, exit_code."""
+
+    def __init__(self, host: str, remote_root: str, *, local_root: str | Path = ".aistudio/fetched",
+                 runner: Callable[[list[str]], tuple[int, str]] | None = None, python: str = "python3"):
+        if not HOST_RE.match(host or ""):
+            raise ValueError("host must be a plain host name or alias from your ssh config")
+        if not str(remote_root).startswith("/") or any(c in str(remote_root) for c in "\\\n;|&`$"):
+            raise ValueError("remote_root must be an absolute path with no shell metacharacters")
+        self.host = host
+        self.remote_root = str(remote_root).rstrip("/")
+        self.local_root = Path(local_root)
+        self.runner = runner or _subprocess_runner
+        self.python = python
+
+    def _sh(self, cmd: str) -> tuple[int, str]:
+        return self.runner(["ssh", self.host, cmd])
+
+    def _dir(self, job_id: str) -> str:
+        if not re.match(r"^[0-9]{8}-[0-9]{6}-[0-9a-f]{6}$", job_id):
+            raise KeyError(f"no job {job_id}")
+        return f"{self.remote_root}/{job_id}"
+
+    def submit(self, spec: dict) -> str:
+        job_id = time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
+        d = self._dir(job_id)
+        if spec.get("command"):
+            argv = list(spec["command"])
+        else:
+            argv = [self.python, "-m", "aistudio", "train", spec["config"], spec["data"], spec["run_dir"]]
+            if spec.get("allow_sensitive"):
+                argv.append("--allow-sensitive")
+        body = json.dumps({"spec": spec, "cmd": argv, "submitted": time.time()}, indent=2)
+        # Only the job itself runs in the background, with all its output detached, so the ssh call returns.
+        cmd = (f"mkdir -p {shlex.quote(d)} && cd {shlex.quote(d)} && printf %s {shlex.quote(body)} > job.json && "
+               f"( ( {shlex.join(argv)} ; echo $? > exit_code ) > stdout.log 2>&1 & echo $! > pid ) "
+               f"</dev/null >/dev/null 2>&1")
+        rc, out = self._sh(cmd)
+        if rc != 0:
+            raise RuntimeError(f"remote submit failed: {out.strip()[:300]}")
+        return job_id
+
+    def _job_info(self, job_id: str) -> dict:
+        rc, out = self._sh(f"cat {shlex.quote(self._dir(job_id))}/job.json")
+        if rc != 0:
+            raise KeyError(f"no job {job_id}")
+        return json.loads(out)
+
+    def status(self, job_id: str) -> str:
+        d = shlex.quote(self._dir(job_id))
+        probe = (f"cd {d} 2>/dev/null || {{ echo MISSING; exit 0; }}; "
+                 "if [ -f exit_code ]; then echo \"EXIT $(cat exit_code)\"; "
+                 "elif [ ! -f pid ]; then echo RUNNING; "  # submitted, not yet started
+                 "elif kill -0 $(cat pid) 2>/dev/null; then echo RUNNING; else echo \"EXIT 1\"; fi")
+        rc, out = self._sh(probe)
+        lines = out.strip().splitlines()
+        state = lines[-1] if lines else "MISSING"
+        if state == "MISSING":
+            raise KeyError(f"no job {job_id}")
+        if state == "RUNNING":
+            return "running"
+        if state == "EXIT 0":
+            run_dir = self._job_info(job_id)["spec"].get("run_dir")
+            if run_dir:
+                rc2, res = self._sh(f"cat {shlex.quote(run_dir)}/result.json")
+                if rc2 == 0:
+                    return json.loads(res)["status"]
+        return "failed"
+
+    def logs(self, job_id: str) -> str:
+        rc, out = self._sh(f"cat {shlex.quote(self._dir(job_id))}/stdout.log 2>/dev/null")
+        return out if rc == 0 else ""
+
+    def cancel(self, job_id: str) -> None:
+        if self.status(job_id) != "running":
+            return
+        self._sh(f"kill $(cat {shlex.quote(self._dir(job_id))}/pid)")
+
+    def fetch(self, job_id: str) -> Path:
+        run_dir = self._job_info(job_id)["spec"].get("run_dir")
+        if not run_dir:
+            raise FileNotFoundError(f"job {job_id} has no run directory")
+        dest = self.local_root / job_id
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        rc, out = self.runner(["scp", "-r", f"{self.host}:{run_dir}", str(dest)])
+        if rc != 0:
+            raise FileNotFoundError(f"could not copy {run_dir} from {self.host}: {out.strip()[:200]}")
+        return dest
+
+    def wait(self, job_id: str, timeout: float = 600.0, poll: float = 0.2) -> str:
+        end = time.time() + timeout
+        while time.time() < end:
+            state = self.status(job_id)
+            if state != "running":
+                return state
+            time.sleep(poll)
+        raise TimeoutError(f"job {job_id} still running after {timeout}s")
+
+
+class MissingExtra(RuntimeError):
+    pass
+
+
+class CloudClient(ABC):
+    """What a cloud backend needs from a provider client. Implement it for your account."""
+
+    @abstractmethod
+    def submit(self, spec: dict) -> str: ...
+
+    @abstractmethod
+    def status(self, job_id: str) -> str: ...
+
+    @abstractmethod
+    def logs(self, job_id: str) -> str: ...
+
+    @abstractmethod
+    def cancel(self, job_id: str) -> None: ...
+
+    @abstractmethod
+    def fetch(self, job_id: str) -> Path: ...
 
 
 class CloudBackend(JobBackend):
-    def __init__(self, *_, **__):
-        raise NotImplementedError("cloud backend needs an account and network; not available here, and "
-                                  "a paid run also needs a cost estimate approved first")
+    """Delegates every call to a CloudClient. Without one it refuses, and nothing is connected."""
 
-    def submit(self, spec): raise NotImplementedError
-    def status(self, job_id): raise NotImplementedError
-    def logs(self, job_id): raise NotImplementedError
-    def cancel(self, job_id): raise NotImplementedError
-    def fetch(self, job_id): raise NotImplementedError
+    def __init__(self, client: CloudClient | None = None):
+        if client is None:
+            raise MissingExtra("the cloud backend needs a CloudClient for your account; none is configured. "
+                               "Nothing is connected by default.")
+        self.client = client
+
+    def submit(self, spec: dict) -> str:
+        return self.client.submit(spec)
+
+    def status(self, job_id: str) -> str:
+        return self.client.status(job_id)
+
+    def logs(self, job_id: str) -> str:
+        return self.client.logs(job_id)
+
+    def cancel(self, job_id: str) -> None:
+        self.client.cancel(job_id)
+
+    def fetch(self, job_id: str) -> Path:
+        return self.client.fetch(job_id)

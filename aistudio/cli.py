@@ -491,6 +491,24 @@ def build_parser() -> argparse.ArgumentParser:
     add_key_commands(sub)
     from aistudio.hub import add_hub_command
     add_hub_command(sub)
+    from aistudio.explain_cli import add_explain_commands
+    add_explain_commands(sub)
+    from aistudio.data.platform_cli import add_label_active_commands
+    add_label_active_commands(sub)
+    from aistudio.data.platform_cli import add_dataset_store_commands
+    add_dataset_store_commands(sub)
+    from aistudio.eval.ws5_cli import add_eval_safety_commands
+    add_eval_safety_commands(sub)
+    from aistudio.families_cli import add_family_commands
+    add_family_commands(sub)
+    from aistudio.experiments_cli import add_experiment_commands
+    add_experiment_commands(sub)
+    from aistudio.security.security_cli import add_security_commands
+    add_security_commands(sub)
+    from aistudio.sourcing_cli import add_sourcing_commands
+    add_sourcing_commands(sub)
+    from aistudio.plugins_cli import add_plugin_commands
+    add_plugin_commands(sub)
     sub.add_parser("doctor", help="check hardware, libraries, and disk").set_defaults(fn=cmd_doctor)
     return p
 

@@ -2,7 +2,7 @@
 
 Search spaces use dotted keys, e.g. {"train.lr": [0.1, 0.3], "train.batch_size": [8, 16]}.
 Successive halving trains many trials briefly, keeps the best 1/eta, and trains those longer.
-Bayesian search (TPE or GP) is not implemented; random and halving cover the common cases.
+A simplified discrete TPE (tpe_search) is included. Gaussian-process search and an Optuna backend are not built.
 """
 from __future__ import annotations
 

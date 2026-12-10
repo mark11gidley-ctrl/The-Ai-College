@@ -12,6 +12,8 @@ def _out(obj, as_json: bool) -> None:
 
 
 def add_data_commands(d) -> None:
+    from aistudio.data.platform_cli import add_platform_data_commands
+    add_platform_data_commands(d)
     i = d.add_parser("inspect", help="counts, labels, lengths, duplicates, encoding"); i.add_argument("file")
     i.add_argument("--json", action="store_true"); i.set_defaults(fn=_inspect)
     s = d.add_parser("split", help="seeded split to a folder, with hashes"); s.add_argument("file")

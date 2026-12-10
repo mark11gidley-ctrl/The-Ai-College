@@ -1,0 +1,11 @@
+.git
+.github
+.aistudio
+runs
+tests
+docs
+**/__pycache__
+.pytest_cache
+*.enc
+accounts.json
+sources.json
