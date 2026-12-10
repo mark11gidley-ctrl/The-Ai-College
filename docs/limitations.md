@@ -19,6 +19,9 @@
 
 ## Limits of what is built
 
+- **Installer and launcher:** tested on Linux only. The Windows scripts (`install.ps1`, `ai-hub.cmd`) and the macOS installer were written without a machine to run them on, and have not been run. The installer does not start the hub at login. The hub is a localhost web page, not a native desktop app. It runs only while its terminal is open.
+- **Browser app link:** the hub links to the browser app artifact, which only its owner can open.
+
 - **Lazy AdamW** (`optimizer = "lazy_adamw"`, opt-in) updates only the features present in each batch. It is not the same optimizer as dense AdamW: it matches it only when every feature appears in every step. Measured on the benchmark data it was faster but less accurate, so it is off by default.
 - **Trigram features** (`ngram_max = 3`) are opt-in. On the benchmark data they were not clearly better than bigrams.
 - **Label smoothing** is available but was measured worse on the benchmark data (0.773 against 0.811 validation). It is off by default.

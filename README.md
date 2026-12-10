@@ -4,6 +4,17 @@ A local, privacy-first studio for building and training small specialist text cl
 Everything runs on your machine. Nothing leaves it unless you turn on a network feature yourself
 (see "Network and secrets" below). Run every command from the repository root.
 
+## Install and launch
+
+    ./install.sh      # Linux and macOS: checks Python and numpy, creates .aistudio/, offers to link ai-hub
+    ./ai-hub          # opens the AI Hub: setup check, Studio UI, and browser app links
+
+    install.ps1       # Windows (PowerShell): same checks, plus an optional Start menu shortcut
+    ai-hub.cmd        # Windows launcher for the hub
+
+The hub listens on localhost only (`http://127.0.0.1:8770/`, Studio on `8765`). `./ai-hub --check` prints the
+setup check and exits. The Windows scripts were written without a Windows machine to test on; see `docs/limitations.md`.
+
 ## Quick start
 
     python3 -m aistudio presets list
@@ -131,7 +142,7 @@ no roles file, the user is admin. Use `access whoami` to check. Every denial is 
 
     python3 -m pytest -q
 
-The suite currently has 309 tests. `docs/STATUS.md` has what is done and what is blocked, and
+The suite currently has 317 tests. `docs/STATUS.md` has what is done and what is blocked, and
 `docs/limitations.md` lists what is not implemented and why. Other docs: quickstart, data-prep guide,
 privacy and retention, config reference, cost guide, serving, openapi.yaml, the manual test script, and
 the shell completion scripts in `docs/completions/`.

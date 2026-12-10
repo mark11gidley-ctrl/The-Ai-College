@@ -489,6 +489,8 @@ def build_parser() -> argparse.ArgumentParser:
     add_ui_command(sub)
     from aistudio.keys_cli import add_key_commands
     add_key_commands(sub)
+    from aistudio.hub import add_hub_command
+    add_hub_command(sub)
     sub.add_parser("doctor", help="check hardware, libraries, and disk").set_defaults(fn=cmd_doctor)
     return p
 

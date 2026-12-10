@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Launch The Ai College hub: setup check, Studio UI on localhost, and browser app links.
+# Usage: ./ai-hub [--no-browser] [--check] [--port N] [--studio-port N]
+set -euo pipefail
+cd "$(dirname "$0")"
+PY="${PYTHON:-python3}"
+exec "$PY" -m aistudio hub "$@"

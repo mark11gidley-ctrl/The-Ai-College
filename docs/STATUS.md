@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-12-09. Repository `/home/claude/The-Ai-College`, branch `main`. Tests: 309 passing (`python3 -m pytest -q`). Changes since commit `4ec72dc` are uncommitted and not pushed. Commit and push have not been requested, and the GitHub token is still invalid.
+Last updated: 2026-12-09. Repository `/home/claude/The-Ai-College`, branch `main`. Tests: 317 passing (`python3 -m pytest -q`). Published at `github.com/mark11gidley-ctrl/The-Ai-College`: commits `44a08cb` (phases 1 to 8) and `c6268d6` (MIT license). The installer and AI Hub (this round) are not yet committed.
 
 Only `/home/claude/The-Ai-College` is the working copy. The older `/home/claude/ai-studio-platform` copy is out of date and must not be used.
 
@@ -55,6 +55,12 @@ Spec: "Make The Ai College Substantially Better", Phases 1 to 8.
 - A live check confirmed that a viewer's delete and settings change both exit 3 and leave a denial in the hash-chained audit log.
 - Webhook notifications and the hosted-provider transport are off by default (`privacy.network_allowed`).
 - Not done: exit codes on every handler's return path.
+
+### Install and launch (added 2026-12-09)
+- `install.sh` (Linux and macOS): checks Python 3.10+ and numpy, asks before installing numpy, creates `.aistudio/`, offers to link `ai-hub`, and runs the setup check.
+- `./ai-hub` starts the AI Hub: a localhost page with the setup check, a link to the Studio UI (started in the same process), a link to the browser app, and links to docs. `./ai-hub --check` prints the check.
+- Tested on Linux: the setup check, hub page, 404 and 405 responses, loopback binding, shutdown on Ctrl+C or timeout, and bash syntax of the Linux scripts.
+- Not tested: `install.ps1` and `ai-hub.cmd` (written for Windows, PowerShell not available here), the macOS path, and a machine without numpy.
 
 ### Phase 8: docs and release readiness (in progress)
 - Done in this round: README, limitations, OpenAPI (route list unchanged; security and error responses added), this status file, the manual test script, the specialist guide, and shell completion scripts in `docs/completions/`.
