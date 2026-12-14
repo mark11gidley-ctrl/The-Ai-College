@@ -41,6 +41,16 @@ Built-in presets: `support-triage`, `sentiment`, `intake-router`, `tutor-topic`,
 `create` checks the data first and stops before training if the check fails. It never promotes a model.
 See `docs/how-to-build-a-good-specialist.md` for the full workflow.
 
+## Your own data
+
+    python3 -m aistudio project init my-mail --labels bills,work,personal
+    python3 -m aistudio project import my-mail inbox.mbox
+    python3 -m aistudio project label my-mail
+    python3 -m aistudio project experiment my-mail
+
+A project keeps your examples, your labels and a locked test set together, and `experiment` reports
+whether the trained model really beats simple baselines. See `docs/real-data-guide.md`.
+
 ## Profiles and benchmarks
 
     python3 -m aistudio profiles list

@@ -15,7 +15,8 @@ lands as its own pull request, stacked in phase order, so they merge one at a ti
 - `ai-hub.exe` builds on GitHub's Windows runners (`build-exe` workflow, manual trigger) and passes
   its smoke test there. It has not yet been opened on a real Windows desktop.
 - Every accuracy number so far comes from synthetic or demo data. None of them says how good a model
-  is on a real job yet (see `docs/limitations.md`).
+  is on a real job yet (see `docs/limitations.md`). Phase 1 adds the tools to get that number from
+  your own labelled examples.
 
 ## Phase 0: lock in what exists
 
@@ -44,6 +45,26 @@ Needs the owner's PC (cannot be done from a cloud sandbox):
 Decisions still open (owner's call):
 - Retire, merge or keep the older separate browser app.
 - Keep the repository public or make it private.
+
+## Phase 1: one specialist on real data
+
+Done in code:
+- `aistudio project`: a project folder for one real task. `init`, `import` (Gmail or Thunderbird
+  `.mbox` exports, a folder of text files with label subfolders, CSV/TSV, or plain lines), `label`
+  (one example at a time in the terminal, least-sure first once a model exists), `status`, `export`
+  and `experiment`.
+- Personal details are replaced on import by default, and duplicates are dropped.
+- A locked test set chosen by a stable hash, so adding examples never moves it.
+- `experiment` trains each profile over three seeds, picks by validation score only, then scores the
+  chosen model once on the test set against naive Bayes and a most-common-label baseline, with a paired
+  bootstrap. It writes `report.md` and keeps the best run.
+- Guide: `docs/real-data-guide.md`.
+
+Needs the owner:
+1. Choose the real task (for example sorting your own mail into a few folders).
+2. Import the examples and label 300 to 1,000 of them. Only you can judge the right label.
+3. Run `aistudio project experiment` and read the report. If the model does not beat the baselines,
+   that is the answer for now: label more, or choose a clearer task.
 
 ## Later phases
 
