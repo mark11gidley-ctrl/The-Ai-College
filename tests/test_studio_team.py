@@ -15,6 +15,7 @@ from tests.test_phase6_ui import _project
 from tests.test_serve_tls import OPENSSL, _cert
 
 PW = "correct horse battery"
+START = "start-token"
 
 
 def _accounts(root):
@@ -28,7 +29,7 @@ def _accounts(root):
 def team(tmp_path, monkeypatch):
     root = _project(tmp_path, monkeypatch)
     _accounts(root)
-    httpd = serve(root, "127.0.0.1", 0, token="start-token", accounts=True)
+    httpd = serve(root, "127.0.0.1", 0, token=START, accounts=True)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     yield httpd, root
     httpd.shutdown()
@@ -166,7 +167,7 @@ def test_team_mode_over_https_sets_a_secure_cookie(tmp_path, monkeypatch):
     root = _project(tmp_path, monkeypatch)
     _accounts(root)
     cert, key = _cert(tmp_path)
-    httpd = serve(root, "127.0.0.1", 0, token="start-token", accounts=True, tls_cert=str(cert), tls_key=str(key))
+    httpd = serve(root, "127.0.0.1", 0, token=START, accounts=True, tls_cert=str(cert), tls_key=str(key))
     assert httpd.scheme == "https"
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     try:
