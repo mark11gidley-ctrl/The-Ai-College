@@ -195,3 +195,5 @@ These are the defaults the owner asked to take. Each can be changed by a later d
 - The installers (`install.sh`, `install.ps1`) and the hub setup check only looked for numpy. They now check numpy, pyyaml, cryptography and pillow and offer to install whatever is missing.
 - The Windows workflow and `build_exe.ps1` now install from `requirements.lock`.
 - Guards: a test fails if any third-party import in `aistudio/` is not declared in `pyproject.toml`, and another checks both installers cover every required package. Suite: 531 passed.
+
+- Second Windows build failure: `requirements.lock` pins numpy 2.5.3, which needs Python 3.12 or newer, but the workflows used 3.11, so pip could not install the lock and PyInstaller was never installed. Both `build-exe.yml` and `ci.yml` now use Python 3.12 (and 3.13 for the CI matrix). The app itself still declares support for Python 3.10+; only the pinned lockfile needs 3.12.
