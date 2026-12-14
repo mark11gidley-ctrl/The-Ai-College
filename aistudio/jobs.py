@@ -114,7 +114,13 @@ class LocalBackend(JobBackend):
                 return json.loads(run_result.read_text(encoding="utf-8"))["status"]
             return "failed"
         pid = int((d / "wrapper.pid").read_text(encoding="utf-8"))
-        return "running" if pid_alive(pid) else "failed"  # wrapper died without writing an exit record
+        if pid_alive(pid):
+            return "running"
+        # The wrapper may have written its exit record and quit between the check above and this one,
+        # so look once more before calling it a crash.
+        if exit_file.exists():
+            return self.status(job_id)
+        return "failed"  # wrapper died without writing an exit record
 
     def logs(self, job_id: str) -> str:
         p = self._dir(job_id) / "stdout.log"
