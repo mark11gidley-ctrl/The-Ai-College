@@ -31,6 +31,8 @@ from aistudio.train.model import LogReg, featurize, softmax
 
 MAX_BODY = 64 * 1024
 DRAIN_CAP = 1024 * 1024
+API_VERSION = "1"
+MAX_BATCH = 32
 
 
 def _is_loopback(host: str) -> bool:
@@ -231,6 +233,17 @@ class Server:
                 self.metrics["by_version"][key] = self.metrics["by_version"].get(key, 0) + 1
         return version, out
 
+    def models(self) -> list[dict]:
+        """The public description of each served model: its versions, traffic split and labels."""
+        out = []
+        for name in sorted(self.slots):
+            prod = max(self.split[name], key=self.split[name].get)
+            slot = self.slots[name][prod]
+            out.append({"name": name, "labels": list(slot.labels),
+                        "versions": sorted(self.slots[name]),
+                        "split": {str(v): w for v, w in sorted(self.split[name].items())}})
+        return out
+
     def handler_class(self):
         server = self
 
@@ -252,10 +265,17 @@ class Server:
 
             def _send(self, code, payload):
                 self._drain()
+                v1 = getattr(self, "_v1", False)
+                if v1 and "error" in payload and isinstance(payload["error"], str):
+                    kinds = {400: "bad_request", 401: "unauthorized", 403: "forbidden", 404: "not_found",
+                             413: "too_large", 429: "rate_limited", 500: "internal"}
+                    payload = {"error": {"code": kinds.get(code, "error"), "message": payload["error"]}}
                 body = json.dumps(payload).encode("utf-8")
                 self.send_response(code)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))
+                if v1:
+                    self.send_header("X-API-Version", API_VERSION)
                 self.end_headers()
                 self.wfile.write(body)
 
@@ -273,9 +293,10 @@ class Server:
                     return False, None
 
             def do_GET(self):
-                if self.path == "/health":
+                self._v1 = self.path.startswith("/v1/")
+                if self.path in ("/health", "/v1/health"):
                     self._send(200, {"status": "ok", "models": sorted(server.slots)})
-                elif self.path == "/metrics":
+                elif self.path in ("/metrics", "/v1/metrics"):
                     ok, _ = self._auth()
                     if not ok:
                         return
@@ -284,20 +305,23 @@ class Server:
                     n = max(m["requests"], 1)
                     m["latency_ms_mean"] = round(m.pop("latency_ms_sum") / n, 3)
                     self._send(200, m)
+                elif self.path == "/v1/models":
+                    ok, _ = self._auth()
+                    if ok:
+                        self._send(200, {"models": server.models()})
                 else:
                     self._send(404, {"error": "not found"})
 
-            def do_POST(self):
-                if self.path != "/predict":
-                    return self._send(404, {"error": "not found"})
-                ok, key_name = self._auth()
-                if not ok:
-                    return
-                if key_name is not None and not server.key_limiter.allow(key_name):
-                    with server.lock:
-                        server.metrics["key_rate_limited"] += 1
-                    return self._send(429, {"error": "rate limit exceeded for this key"})
-                length = int(self.headers.get("Content-Length", 0))
+            def _read_json(self):
+                """Returns the parsed body, or None after answering with an error."""
+                try:
+                    length = int(self.headers.get("Content-Length", 0))
+                except ValueError:
+                    length = -1
+                if length < 0:
+                    self.close_connection = True
+                    self._body_read = True
+                    return self._send(400, {"error": "invalid Content-Length"})
                 if length > MAX_BODY:
                     # Read (and drop) the body before answering, up to a cap, so the client sees the 413
                     # instead of a connection reset; beyond the cap, close the connection after answering.
@@ -314,24 +338,64 @@ class Server:
                 self._body_read = True
                 try:
                     body = json.loads(self.rfile.read(length) or b"{}")
-                except json.JSONDecodeError:
+                except (json.JSONDecodeError, UnicodeDecodeError):
                     return self._send(400, {"error": "invalid JSON"})
-                text = body.get("text")
+                if not isinstance(body, dict):
+                    return self._send(400, {"error": "the body must be a JSON object"})
+                return body
+
+            def do_POST(self):
+                self._v1 = self.path == "/v1/predict"
+                if self.path not in ("/predict", "/v1/predict"):
+                    return self._send(404, {"error": "not found"})
+                ok, key_name = self._auth()
+                if not ok:
+                    return
+                if key_name is not None and not server.key_limiter.allow(key_name):
+                    with server.lock:
+                        server.metrics["key_rate_limited"] += 1
+                    return self._send(429, {"error": "rate limit exceeded for this key"})
+                body = self._read_json()
+                if body is None:
+                    return
                 name = body.get("model")
-                if not isinstance(text, str) or not text.strip():
-                    return self._send(400, {"error": "'text' must be a non-empty string"})
+                if self._v1 and "texts" in body:
+                    texts = body.get("texts")
+                    if "text" in body:
+                        return self._send(400, {"error": "give 'text' or 'texts', not both"})
+                    if (not isinstance(texts, list) or not 1 <= len(texts) <= MAX_BATCH
+                            or not all(isinstance(t, str) and t.strip() for t in texts)):
+                        return self._send(400, {"error": f"'texts' must be a list of 1 to {MAX_BATCH} "
+                                                         "non-empty strings"})
+                else:
+                    texts = [body.get("text")]
+                    if not isinstance(texts[0], str) or not texts[0].strip():
+                        return self._send(400, {"error": "'text' must be a non-empty string"})
                 if name is None and len(server.slots) == 1:
                     name = next(iter(server.slots))
                 if name not in server.slots:
                     return self._send(404, {"error": f"unknown model {name!r}"})
-                rid = self.headers.get("X-Request-Id") or hashlib.sha256(text.encode()).hexdigest()
-                try:
-                    version, out = server.predict(name, text, rid)
-                except PermissionError:
-                    return self._send(429, {"error": "rate limit exceeded"})
-                except Exception as exc:
-                    return self._send(500, {"error": type(exc).__name__})
-                self._send(200, {"model": name, "version": version, **out})
+                # A batch costs one token per text from the key's own limit.
+                for _ in texts[1:]:
+                    if key_name is not None and not server.key_limiter.allow(key_name):
+                        with server.lock:
+                            server.metrics["key_rate_limited"] += 1
+                        return self._send(429, {"error": "rate limit exceeded for this key"})
+                base = self.headers.get("X-Request-Id")
+                results = []
+                for i, text in enumerate(texts):
+                    rid = (f"{base}:{i}" if len(texts) > 1 else base) if base else \
+                        hashlib.sha256(text.encode()).hexdigest()
+                    try:
+                        version, out = server.predict(name, text, rid)
+                    except PermissionError:
+                        return self._send(429, {"error": "rate limit exceeded"})
+                    except Exception as exc:
+                        return self._send(500, {"error": type(exc).__name__})
+                    results.append({"version": version, **out})
+                if self._v1:
+                    return self._send(200, {"model": name, "results": results})
+                self._send(200, {"model": name, **results[0]})
 
             def log_message(self, *args):  # keep test and console output quiet
                 pass

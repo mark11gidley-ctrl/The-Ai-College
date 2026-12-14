@@ -17,6 +17,7 @@
 - Phase 8, part 4: run anywhere: `aistudio portable --to python|js|html` writes one file that runs a text specialist with nothing installed (Raspberry Pi, Node, a browser or phone), giving the same answers as the College; `docs/run-anywhere.md`.
 - Phase 9, part 1: teams: `aistudio team project create|list|members|add|remove` (shared projects with their own roles, audit log, library and registry, private to members); `aistudio admin policy|check|audit-export` (who can publish, spending and token caps, hosted models on or off, retention limits, required accounts); `"*"` in roles.json sets the role of unlisted users; `docs/teams.md`.
 - Phase 9, part 2: on-site server edition: `aistudio server init|doctor|backup|start` (server settings, systemd service and backup timer, Docker Compose file, a check that blocks start until HTTPS, key permissions, an admin account and required sign-in are in place, nightly encrypted backups that keep the newest few); read-only `/admin` page in the Studio; `docs/onsite.md`.
+- Phase 10 (code-only parts): public API version 1 (`/v1/health`, `/v1/models`, `/v1/predict` with batches of up to 32, `/v1/metrics`, structured errors, `X-API-Version`) and dependency-free Python and JavaScript clients in `clients/`; the Studio can be installed as an app on a phone or computer (web app manifest and icon, no offline storage); `aistudio library site` writes the library as static community pages; `docs/public-api.md`.
 
 ## 0.1.0 (unreleased)
 

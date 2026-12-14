@@ -1,13 +1,16 @@
 openapi: 3.0.3
 info:
-  title: AI Studio local serving API
-  version: "0.2.0"
+  title: The Ai College serving API
+  version: "1.0.0"
   description: >-
     Loopback only. The server refuses non-loopback binds, and it serves plain HTTP (no TLS).
     When a keys file is configured (`serve --api-keys`, or the default `.aistudio/api_keys.json` if it exists),
     `/predict` and `/metrics` require `Authorization: Bearer <key>` with the `classify` scope. Without a
     keys file, they are open to loopback callers. `/health` never requires a key. Keys come from
     `aistudio keys issue`. Each key has its own rate limit.
+    The /v1 routes are the public API: their shapes stay the same within version 1, every answer carries
+    `X-API-Version: 1`, and errors are `{"error": {"code", "message"}}`. The routes without /v1 are kept
+    as they were for older callers. Clients: clients/python/aicollege_client.py and clients/js/aicollege-client.mjs.
 servers:
   - url: http://127.0.0.1:8765
 components:
@@ -16,6 +19,27 @@ components:
       type: http
       scheme: bearer
       description: API key from `aistudio keys issue`, scope `classify`. Required only when a keys file is configured.
+  schemas:
+    Result:
+      type: object
+      properties:
+        version: {type: integer}
+        label: {type: string}
+        probs: {type: object, additionalProperties: {type: number}}
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: {type: string, enum: [bad_request, unauthorized, forbidden, not_found, too_large, rate_limited, internal]}
+            message: {type: string}
+  responses:
+    V1Error:
+      description: an error; the HTTP status and error.code say which
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
 paths:
   /health:
     get:
@@ -79,3 +103,82 @@ paths:
         "200": {description: metrics, including auth_denied and key_rate_limited counts}
         "401": {description: key missing, unknown, revoked or expired (keys file configured only)}
         "403": {description: key lacks the classify scope (keys file configured only)}
+  /v1/health:
+    get:
+      summary: Liveness and loaded models (public API)
+      responses:
+        "200": {description: "{status, models}"}
+  /v1/metrics:
+    get:
+      summary: The same counters as /metrics (public API)
+      security:
+        - bearerAuth: []
+      responses:
+        "200": {description: metrics}
+        "401": {$ref: "#/components/responses/V1Error"}
+        "403": {$ref: "#/components/responses/V1Error"}
+  /v1/models:
+    get:
+      summary: Served models with their labels, versions and traffic split
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: models
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  models:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name: {type: string}
+                        labels: {type: array, items: {type: string}}
+                        versions: {type: array, items: {type: integer}}
+                        split: {type: object, additionalProperties: {type: number}}
+        "401": {$ref: "#/components/responses/V1Error"}
+        "403": {$ref: "#/components/responses/V1Error"}
+  /v1/predict:
+    post:
+      summary: Classify one text, or up to 32 in one call
+      description: >-
+        Give `text` or `texts`, not both. A batch counts one request per text against the key's rate limit.
+        Results come back in the order of `texts`. With X-Request-Id, each text in a batch is routed with
+        the id plus its position, so traffic-split routing stays reproducible.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: header
+          name: X-Request-Id
+          required: false
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                text: {type: string, minLength: 1}
+                texts: {type: array, minItems: 1, maxItems: 32, items: {type: string, minLength: 1}}
+                model: {type: string, description: Required when more than one model is served.}
+      responses:
+        "200":
+          description: one result per text
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  model: {type: string}
+                  results: {type: array, items: {$ref: "#/components/schemas/Result"}}
+        "400": {$ref: "#/components/responses/V1Error"}
+        "401": {$ref: "#/components/responses/V1Error"}
+        "403": {$ref: "#/components/responses/V1Error"}
+        "404": {$ref: "#/components/responses/V1Error"}
+        "413": {$ref: "#/components/responses/V1Error"}
+        "429": {$ref: "#/components/responses/V1Error"}
+        "500": {$ref: "#/components/responses/V1Error"}

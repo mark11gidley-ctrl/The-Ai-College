@@ -216,6 +216,14 @@ retention. See `docs/teams.md`.
 Run the Studio for a team on your own network, with sign-in, HTTPS, a service file and nightly encrypted
 backups. See `docs/onsite.md`.
 
+## Public API and apps
+
+    python3 -m aistudio serve support-triage
+
+A stable `/v1` API with Python and JavaScript clients in `clients/` (`docs/public-api.md`). The Studio can
+be installed as an app on a phone or computer from the browser. `aistudio library site -o site` writes the
+library as static web pages for a community site.
+
 ## Scripting, exit codes and roles
 
 Every command takes `--json`. The output is one object: `{"exit_code", "ok", "output", "error"}`.

@@ -28,9 +28,12 @@ def test_mutating_handlers_all_check_permissions():
 
 def test_openapi_lists_every_served_route():
     serve_src = (ROOT / "aistudio" / "serve.py").read_text(encoding="utf-8")
-    routes = set(re.findall(r'self\.path\s*(?:==|!=)\s*"(/[a-z_]+)"', serve_src))
+    routes = set()
+    for line in serve_src.splitlines():
+        if "self.path" in line and ("==" in line or " in (" in line or "!=" in line or "not in (" in line):
+            routes |= set(re.findall(r'"(/[a-z0-9_/]+)"', line))
     spec = (ROOT / "docs" / "openapi.yaml").read_text(encoding="utf-8")
-    documented = set(re.findall(r"^  (/[a-z_]+):", spec, flags=re.M))
+    documented = set(re.findall(r"^  (/[a-z0-9_/]+):", spec, flags=re.M))
     assert routes and routes <= documented, f"undocumented routes: {routes - documented}"
 
 
