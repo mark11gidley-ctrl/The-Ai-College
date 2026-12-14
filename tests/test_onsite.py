@@ -36,7 +36,7 @@ def test_init_writes_config_deploy_files_and_turns_on_sign_in(ws):
     assert cfg["host"] == "0.0.0.0" and cfg["port"] == 8443 and cfg["format"] == onsite.FORMAT
     unit = (ws / "deploy" / "aicollege.service").read_text()
     assert "ExecStart=" in unit and "-m aistudio server start" in unit
-    assert "NoNewPrivileges=true" in unit and f"ReadWritePaths={ws.resolve()}" in unit
+    assert "NoNewPrivileges=true" in unit and f"ReadWritePaths={ws.resolve().as_posix()}" in unit
     assert "OnCalendar=" in (ws / "deploy" / "aicollege-backup.timer").read_text()
     compose = (ws / "deploy" / "docker-compose.yml").read_text()
     assert "read_only: true" in compose and "no-new-privileges:true" in compose and '"8443:8443"' in compose
