@@ -10,6 +10,7 @@
 - Phase 5, part 2: Studio team mode (`aistudio ui --accounts`): sign-in with local accounts, account roles, per-session form tokens; network listening only with team mode and HTTPS.
 - Phase 5, part 3: shareable presets (`presets export`, `presets install`); plugins that run once trusted (`plugin new`, `trust`, `untrust`, `run`), in their own process with no secrets and a time limit.
 - Phase 6: the College in the app: `aistudio learn` (lessons that look at your own run or data, challenges scored on a hidden test set, progress, a local completion page, a class view for admins); Learn page in the Studio; `docs/college.md`.
+- Phase 7: the specialist library: `aistudio library` (pack `.aicspec` files with a test set, verify by scoring it here, licence and privacy checks, publish, install, rate, report, takedown with a block list, remix with lineage, export a listing for a website); Library page in the Studio; `docs/library.md`.
 
 ## 0.1.0 (unreleased)
 

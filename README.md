@@ -156,6 +156,17 @@ Short lessons that look at your own run or data, and challenges scored on a hidd
 and a local completion page (not an accredited qualification). The Studio has the same under **Learn**.
 See `docs/college.md`.
 
+## The specialist library
+
+    python3 -m aistudio library pack runs/my-run --test my-test.jsonl -o mood.aicspec --name mood \
+        --licence MIT --author "Your name" --description "Sorts reviews by mood"
+    python3 -m aistudio library publish mood.aicspec
+    python3 -m aistudio library install mood
+
+Share a specialist with its own test set. The College scores that test set itself before listing it, and
+refuses unknown licences and files with personal details. Rate, report, remix and take down. See
+`docs/library.md`.
+
 ## Scripting, exit codes and roles
 
 Every command takes `--json`. The output is one object: `{"exit_code", "ok", "output", "error"}`.
