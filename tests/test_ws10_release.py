@@ -77,3 +77,33 @@ def test_frozen_preflight_does_not_need_source_files(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     checks = {c["name"]: c for c in preflight(tmp_path)}
     assert checks["repository files present"]["ok"] and checks["docs present"]["ok"]
+
+
+def test_every_third_party_import_is_declared_as_a_dependency():
+    """Regression: cryptography was imported at start-up but missing from pyproject, so a fresh install crashed."""
+    import ast
+    import sys
+    import tomllib
+    declared = {re.split(r"[<>=!~\[ ]", d)[0].lower() for d in
+                tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["dependencies"]}
+    pip_for = {"yaml": "pyyaml", "PIL": "pillow"}
+    optional = {"torch", "pyarrow", "keyring", "openpyxl", "pytest"}
+    found = set()
+    for p in (ROOT / "aistudio").rglob("*.py"):
+        for node in ast.walk(ast.parse(p.read_text(encoding="utf-8"))):
+            names = [a.name for a in node.names] if isinstance(node, ast.Import) else \
+                [node.module] if isinstance(node, ast.ImportFrom) and node.module and node.level == 0 else []
+            for n in names:
+                top = n.split(".")[0]
+                if top not in sys.stdlib_module_names and top != "aistudio" and top not in optional:
+                    found.add(pip_for.get(top, top).lower())
+    assert found <= declared, f"imported but not declared in pyproject: {sorted(found - declared)}"
+
+
+def test_installers_check_every_required_package():
+    from aistudio.hub import REQUIRED_PACKAGES
+    sh = (ROOT / "install.sh").read_text(encoding="utf-8")
+    ps = (ROOT / "install.ps1").read_text(encoding="utf-8")
+    for module, pip_name in REQUIRED_PACKAGES:
+        assert f"{module}:{pip_name}" in sh
+        assert f"'{module}','{pip_name}'" in ps

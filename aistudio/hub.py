@@ -19,6 +19,8 @@ BROWSER_APP_URL = "https://claude.ai/artifact/PbrdvcmkAwBQ335j1VRrUA"
 HUB_PORT = 8770
 STUDIO_PORT = 8765
 MIN_PYTHON = (3, 10)
+# (import name, pip name): what the app needs at start-up
+REQUIRED_PACKAGES = [("numpy", "numpy"), ("yaml", "pyyaml"), ("cryptography", "cryptography"), ("PIL", "pillow")]
 DOCS = [
     ("Quickstart", "docs/quickstart.md"),
     ("Specialist guide", "docs/how-to-build-a-good-specialist.md"),
@@ -37,12 +39,13 @@ def preflight(root: str | Path = ".") -> list[dict]:
         checks.append({"name": name, "ok": bool(ok), "detail": detail})
 
     add("Python 3.10 or newer", sys.version_info[:2] >= MIN_PYTHON, f"found {sys.version.split()[0]}")
-    try:
-        import numpy
-
-        add("numpy installed", True, f"version {numpy.__version__}")
-    except ImportError:
-        add("numpy installed", False, "missing: run `python3 -m pip install numpy`, or ./install.sh")
+    import importlib
+    for module, pip_name in REQUIRED_PACKAGES:
+        try:
+            mod = importlib.import_module(module)
+            add(f"{pip_name} installed", True, f"version {getattr(mod, '__version__', 'ok')}")
+        except ImportError:
+            add(f"{pip_name} installed", False, f"missing: run `python3 -m pip install {pip_name}`, or ./install.sh")
     frozen = bool(getattr(sys, "frozen", False))  # packaged app: the code is inside the executable
     add("repository files present", frozen or (root / "aistudio" / "cli.py").exists(),
         "bundled in the app" if frozen else str(root))

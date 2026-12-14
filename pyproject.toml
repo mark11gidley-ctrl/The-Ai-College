@@ -7,7 +7,7 @@ name = "aistudio"
 version = "0.1.0"
 description = "Data, training, evaluation, registry and serving platform for custom text models"
 requires-python = ">=3.10"
-dependencies = ["numpy>=1.24", "pyyaml>=6.0"]
+dependencies = ["numpy>=1.24", "pyyaml>=6.0", "cryptography>=42", "pillow>=10"]
 
 [project.optional-dependencies]
 parquet = ["pyarrow>=14"]

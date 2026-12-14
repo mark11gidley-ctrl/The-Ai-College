@@ -1,6 +1,6 @@
 # Installer for The Ai College on Windows. Run from the repository folder:
 #   powershell -ExecutionPolicy Bypass -File .\install.ps1
-# It checks Python and numpy, creates the local state folder, and can add a Start menu shortcut to ai-hub.cmd.
+# It checks Python and the required packages (numpy, pyyaml, cryptography, pillow), creates the local state folder, and can add a Start menu shortcut to ai-hub.cmd.
 # It never sends data anywhere. Packages are installed only after you say yes.
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
@@ -27,16 +27,18 @@ if (-not $py) {
 $exe = $py[0]; $pyArgs = @($py | Select-Object -Skip 1)
 Write-Host ("Python OK: " + (& $exe @pyArgs --version 2>&1))
 
-& $exe @pyArgs -c "import numpy" 2>$null
-if ($LASTEXITCODE -eq 0) {
-  Write-Host ("numpy OK: " + (& $exe @pyArgs -c "import numpy; print(numpy.__version__)"))
-} else {
-  Write-Host 'numpy is not installed. The Ai College needs it.'
-  $reply = Read-Host "Install numpy now with 'python -m pip install --user numpy'? [y/N]"
+$missing = @()
+foreach ($pair in @(@('numpy','numpy'), @('yaml','pyyaml'), @('cryptography','cryptography'), @('PIL','pillow'))) {
+  & $exe @pyArgs -c ("import " + $pair[0]) 2>$null
+  if ($LASTEXITCODE -eq 0) { Write-Host ($pair[1] + ' OK') } else { $missing += $pair[1] }
+}
+if ($missing.Count -gt 0) {
+  Write-Host ('Missing packages The Ai College needs: ' + ($missing -join ', '))
+  $reply = Read-Host ("Install them now with 'python -m pip install --user " + ($missing -join ' ') + "'? [y/N]")
   if ($reply -match '^[Yy]$') {
-    & $exe @pyArgs -m pip install --user numpy
+    & $exe @pyArgs -m pip install --user @missing
   } else {
-    Write-Host 'Skipped. Install it later with: python -m pip install --user numpy'
+    Write-Host ('Skipped. Install them later with: python -m pip install --user ' + ($missing -join ' '))
   }
 }
 

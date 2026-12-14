@@ -188,3 +188,10 @@ These are the defaults the owner asked to take. Each can be changed by a later d
 - Frozen-app behaviour: the setup check no longer looks for source files or the docs folder (they are inside the app or on GitHub).
 - Known limits: the CLI background-job backend starts jobs with `python -m aistudio`, which does not work from a frozen exe. Training from the Studio (threads) works. Unsigned: Windows SmartScreen will warn on first run. No code-signing certificate is configured.
 - Tests: 3 new in `tests/test_ws10_release.py`. Suite: 529 passed.
+
+## Missing dependencies fix (found by the first Windows build)
+
+- The first Windows build's smoke test crashed with `No module named 'cryptography'`. Cause: `cryptography` is imported at start-up but was not in `pyproject.toml`, so a fresh `pip install` produced a CLI that could not start. `pillow` (image data) was also undeclared. Both are now in `dependencies`.
+- The installers (`install.sh`, `install.ps1`) and the hub setup check only looked for numpy. They now check numpy, pyyaml, cryptography and pillow and offer to install whatever is missing.
+- The Windows workflow and `build_exe.ps1` now install from `requirements.lock`.
+- Guards: a test fails if any third-party import in `aistudio/` is not declared in `pyproject.toml`, and another checks both installers cover every required package. Suite: 531 passed.
