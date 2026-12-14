@@ -86,6 +86,10 @@ def load(root: str | Path = ".") -> dict[str, Any]:
     return validate(cfg)
 
 
+def _posix(p: str | None) -> str | None:
+    return Path(p).as_posix() if p else p
+
+
 def _resolve(root: Path, p: str | None) -> Path | None:
     if not p:
         return None
@@ -215,12 +219,14 @@ def init(root: str | Path = ".", *, host: str, port: int = 8443, tls_cert: str |
          service_user: str = "aicollege", force: bool = False) -> dict[str, Any]:
     from aistudio.team.policy import set_value
     root = Path(root)
+    # Service files use forward slashes; on Windows, Path.as_posix turns C:\x\y into C:/x/y.
+    tls_cert, tls_key, backup_dir = (_posix(v) for v in (tls_cert, tls_key, backup_dir))
     cfg = validate({"format": FORMAT, "host": host, "port": port, "tls_cert": tls_cert, "tls_key": tls_key,
                     "backup_dir": backup_dir, "backup_keep": backup_keep})
     if not re.match(r"^[a-z_][a-z0-9_-]{0,31}$", service_user):
         raise ServerError("the service user must be a plain Linux user name")
-    abs_root = _check_text("workspace path", str(root.resolve()))
-    python = _check_text("python path", sys.executable)
+    abs_root = _check_text("workspace path", root.resolve().as_posix())
+    python = _check_text("python path", Path(sys.executable).as_posix())
     files = {
         "aicollege.service": SERVICE.format(user=service_user, root=abs_root, python=python),
         "aicollege-backup.service": BACKUP_SERVICE.format(user=service_user, root=abs_root, python=python),
