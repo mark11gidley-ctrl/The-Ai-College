@@ -149,6 +149,8 @@ def hosted_teacher(*, name: str, url: str, model: str, key_env: str, price_in: f
     from aistudio.providers import ProviderClient
     from aistudio.security.classify import check_remote, read_meta
     from aistudio.settings import resolve
+    from aistudio.team.policy import check_hosted
+    monthly_tokens = check_hosted(monthly_tokens, root)
     meta = read_meta(data_file)
     check_remote(meta)
     allowed = bool(resolve(root)[0].get("privacy.network_allowed"))

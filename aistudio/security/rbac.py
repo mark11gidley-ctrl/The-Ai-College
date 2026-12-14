@@ -1,7 +1,8 @@
 """Role-based access: viewer, trainer, admin. Solo use still goes through the checks.
 
 The current user comes from AISTUDIO_USER (default "owner"), or from the signed-in account when the
-Studio runs with accounts. Roles come from .aistudio/roles.json, a JSON object {user: role}. A user
+Studio runs with accounts. Roles come from .aistudio/roles.json, a JSON object {user: role}; the key "*" sets the role of anyone
+not listed. A user
 that file doesn't name, but who has a local account (.aistudio/accounts.json beside it), gets the
 account's role; a disabled account gets no permissions. With neither file, the default user is admin,
 so a solo installation works without setup. Denied attempts are written to the audit log.
@@ -55,7 +56,11 @@ def role_of(user: str, roles_file: str | Path) -> str:
     if roles is None:
         return "admin"  # solo default
     if user not in roles:
-        return "viewer" if roles else "admin"
+        # "*" sets the role of anyone not listed; a shared project sets it to "none" to stay private.
+        default = roles.get("*", "viewer" if roles else "admin")
+        if default not in PERMISSIONS:
+            raise ValueError(f"unknown default role {default!r}")
+        return default
     role = roles[user]
     if role not in PERMISSIONS:
         raise ValueError(f"unknown role {role!r} for {user}")

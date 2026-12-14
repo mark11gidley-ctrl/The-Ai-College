@@ -235,6 +235,8 @@ def cmd_train(args) -> int:
     data_hash = content_hash(recs)
 
     ledger = Ledger(args.ledger)
+    from aistudio.team.policy import spend_cap
+    ledger.data["total_cap"] = spend_cap(ledger.data["total_cap"])   # an admin's cap can only lower it
     est = estimate_cost(hours=args.estimate_hours, hourly_rate=cfg.hardware.gpu_hourly_rate)
     decision = ledger.check(est)
     print(f"cost check: {decision.reason}")
@@ -510,6 +512,8 @@ def build_parser() -> argparse.ArgumentParser:
     add_agent_commands(sub)
     from aistudio.portable import add_portable_commands
     add_portable_commands(sub)
+    from aistudio.team.cli import add_team_commands
+    add_team_commands(sub)
     from aistudio.families_cli import add_family_commands
     add_family_commands(sub)
     from aistudio.experiments_cli import add_experiment_commands
