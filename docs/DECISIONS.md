@@ -179,3 +179,12 @@ These are the defaults the owner asked to take. Each can be changed by a later d
 - Drift page: shows PSI and KS for confidence and input length, and PSI for label mix, with alerts shown on screen only. Saving a reference profile needs the `train` role, CSRF and same-origin, and is audited.
 - **Bug fixed in `aistudio/monitor.py`:** the saved reference rounds values to 6 decimals but live values were not rounded. For a near-certain model, identical data scored KS 0.5 and raised a false confidence alert. Live values are now rounded the same way. Regression test added. Drift reports produced before this fix could contain that false alert.
 - Tests: 3 new page tests, 1 regression test. Suite: 526 passed.
+
+## Windows executable (ai-hub.exe)
+
+- Entry: `scripts/ai_hub_exe.py`. Double-click or no arguments starts the hub; any other arguments go to the normal CLI (`ai-hub.exe presets list`).
+- Build: `.github/workflows/build-exe.yml` builds on a Windows runner (manual trigger), smoke-tests `--check` and `presets list`, and uploads `ai-hub.exe` with a SHA-256 file. `scripts/build_exe.ps1` does the same on your own Windows machine.
+- Verified here: the same PyInstaller recipe built a 49 MB Linux executable that passed `--check`, listed presets, and served the hub and Studio from an empty folder. The Windows `.exe` itself has not been built or run.
+- Frozen-app behaviour: the setup check no longer looks for source files or the docs folder (they are inside the app or on GitHub).
+- Known limits: the CLI background-job backend starts jobs with `python -m aistudio`, which does not work from a frozen exe. Training from the Studio (threads) works. Unsigned: Windows SmartScreen will warn on first run. No code-signing certificate is configured.
+- Tests: 3 new in `tests/test_ws10_release.py`. Suite: 529 passed.

@@ -1,0 +1,42 @@
+# Builds ai-hub.exe on a Windows runner and uploads it as a downloadable artifact.
+# Manual trigger only: Actions tab > build-exe > Run workflow.
+name: build-exe
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install build tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install numpy pyinstaller
+          python -m pip install -e .
+      - name: Build ai-hub.exe
+        run: python -m PyInstaller --onefile --name ai-hub --noconfirm --clean --paths . --collect-submodules aistudio --hidden-import numpy scripts/ai_hub_exe.py
+      - name: Smoke test (setup check must pass, presets must list)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path smoke | Out-Null
+          Set-Location smoke
+          & ..\dist\ai-hub.exe --check
+          if ($LASTEXITCODE -ne 0) { throw "setup check failed" }
+          & ..\dist\ai-hub.exe presets list
+          if ($LASTEXITCODE -ne 0) { throw "presets list failed" }
+      - name: Checksum
+        shell: pwsh
+        run: (Get-FileHash dist\ai-hub.exe -Algorithm SHA256).Hash | Out-File dist\ai-hub.exe.sha256 -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ai-hub-windows
+          path: |
+            dist/ai-hub.exe
+            dist/ai-hub.exe.sha256

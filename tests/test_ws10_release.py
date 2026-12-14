@@ -46,3 +46,34 @@ def test_release_checklist_does_not_publish_by_itself():
 def test_openapi_file_parses():
     doc = yaml.safe_load((ROOT / "docs/openapi.yaml").read_text())
     assert doc["openapi"].startswith("3.")
+
+
+def test_exe_workflow_is_manual_windows_and_smoke_tests():
+    wf = yaml.safe_load((ROOT / ".github/workflows/build-exe.yml").read_text())
+    on = wf.get(True, wf.get("on"))
+    assert set(on) == {"workflow_dispatch"} and wf["permissions"] == {"contents": "read"}
+    job = wf["jobs"]["windows-exe"]
+    assert job["runs-on"] == "windows-latest"
+    text = (ROOT / ".github/workflows/build-exe.yml").read_text()
+    assert "--check" in text and "presets list" in text and "upload-artifact" in text
+
+
+def test_exe_entry_routes_no_args_to_hub_and_passes_commands_through(monkeypatch):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("ai_hub_exe", ROOT / "scripts" / "ai_hub_exe.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    seen = []
+    monkeypatch.setattr("aistudio.cli.main", lambda argv=None: seen.append(argv) or 0)
+    for argv in ([], ["--check"], ["presets", "list"]):
+        monkeypatch.setattr("sys.argv", ["ai-hub.exe", *argv])
+        assert mod.main() == 0
+    assert seen == [["hub"], ["hub", "--check"], ["presets", "list"]]
+
+
+def test_frozen_preflight_does_not_need_source_files(tmp_path, monkeypatch):
+    import sys
+    from aistudio.hub import preflight
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    checks = {c["name"]: c for c in preflight(tmp_path)}
+    assert checks["repository files present"]["ok"] and checks["docs present"]["ok"]
