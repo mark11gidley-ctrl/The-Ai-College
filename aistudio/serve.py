@@ -307,6 +307,7 @@ class Server:
                         if not chunk:
                             break
                         left -= len(chunk)
+                    self._body_read = True
                     if length > DRAIN_CAP:
                         self.close_connection = True
                     return self._send(413, {"error": "body too large"})
