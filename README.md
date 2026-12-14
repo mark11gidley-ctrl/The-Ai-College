@@ -167,6 +167,15 @@ Share a specialist with its own test set. The College scores that test set itsel
 refuses unknown licences and files with personal details. Rate, report, remix and take down. See
 `docs/library.md`.
 
+## Teacher-student training
+
+    python3 -m aistudio distill check-teacher --input my-labelled.jsonl --labels a,b,c --ollama-model qwen2.5:7b
+    python3 -m aistudio distill label --input unlabelled.jsonl --output labelled.jsonl --labels a,b,c \
+        --ollama-model qwen2.5:7b --votes 3
+
+A bigger model labels your text and a small local model learns from it. Every teacher label is marked as
+the teacher's, and the teacher is measured against your own labels first. See `docs/teacher-student.md`.
+
 ## Scripting, exit codes and roles
 
 Every command takes `--json`. The output is one object: `{"exit_code", "ok", "output", "error"}`.
