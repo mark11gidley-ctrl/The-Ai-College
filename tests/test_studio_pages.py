@@ -109,3 +109,53 @@ def test_train_through_the_ui_produces_a_run(tmp_path, monkeypatch):
         assert "ui:ui-trained" in (root / ".aistudio" / "audit.log").read_text(encoding="utf-8")
     finally:
         httpd.shutdown()
+
+
+def test_label_queue_saves_to_new_file_and_never_edits_source(tmp_path, monkeypatch):
+    root = _project(tmp_path, monkeypatch)
+    _data(root)
+    src_before = (root / "sample.jsonl").read_text(encoding="utf-8")
+    httpd, base = _start(root)
+    try:
+        status, body, _ = _get(base + "/label?run=demo-run&file=sample.jsonl&method=margin")
+        assert status == 200 and "uncertainty" in body
+        label = json.loads((root / "runs" / "demo-run" / "result.json").read_text(encoding="utf-8"))["labels"][0]
+        form = {"file": "sample.jsonl", "run": "demo-run", "id": "3", "label": label, "csrf": "tok123"}
+        assert _post(base + "/label", {**form, "csrf": "bad"}, origin=base)[0] == 403
+        status, body = _post(base + "/label", form, origin=base)
+        assert status == 200 and "Label saved" in body
+        saved = (root / "labeled" / "sample.labeled.jsonl").read_text(encoding="utf-8")
+        assert '"id": "3"' in saved
+        assert _post(base + "/label", form, origin=base)[0] == 400  # no double label
+        assert _post(base + "/label", {**form, "id": "4", "label": "not-a-label"}, origin=base)[0] == 400
+        assert (root / "sample.jsonl").read_text(encoding="utf-8") == src_before
+    finally:
+        httpd.shutdown()
+
+
+def test_sweep_validates_limits_and_runs(tmp_path, monkeypatch):
+    from aistudio.presets import scaffold
+    root = _project(tmp_path, monkeypatch)
+    scaffold("support-triage", root / "demo", per_label=24)
+    data = next(p for p in (root / "demo").glob("*.jsonl")).relative_to(root).as_posix()
+    httpd, base = _start(root)
+    try:
+        f = {"preset": "support-triage", "data": data, "run": "t1", "lrs": "0.1, 0.3", "ngrams": "1, 2", "epochs": "2", "csrf": "tok123"}
+        too_many = {**f, "lrs": "0.1,0.2,0.3,0.4,0.5,0.6,0.7"}  # 7 x 2 = 14 trials, over the limit of 12
+        status, body = _post(base + "/sweep", too_many, origin=base)
+        assert status == 400 and "too many" in body
+        assert _post(base + "/sweep", {**f, "ngrams": "5"}, origin=base)[0] == 400
+        assert _post(base + "/sweep", {**f, "csrf": "bad"}, origin=base)[0] == 403
+        status, body = _post(base + "/sweep", f, origin=base)
+        assert status == 200 and "Sweep started" in body
+        out = root / "runs" / "sweep-t1" / "sweep.json"
+        for _ in range(240):
+            if out.exists():
+                break
+            time.sleep(0.5)
+        rows = json.loads(out.read_text(encoding="utf-8"))
+        assert len(rows) == 4 and rows[0]["best_val_loss"] <= rows[-1]["best_val_loss"]
+        _, page, _ = _get(base + "/sweep")
+        assert "trial-000" in page
+    finally:
+        httpd.shutdown()

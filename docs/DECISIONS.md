@@ -166,3 +166,9 @@ These are the defaults the owner asked to take. Each can be changed by a later d
 - Data inspector flags duplicates, class imbalance of 3x or more, classes under 10 examples, and possible emails or phone numbers.
 - Tests: `tests/test_studio_pages.py` (7 tests), including a real training run through the UI. Suite: 520 passed.
 - Not built: charts for calibration and drift, labeling queue, sweep launcher, and a hosted-model connector page. These work from the CLI.
+
+## Studio: sweep launcher and labeling queue
+
+- Sweep page: grid over learning rates and n-gram sizes, up to 12 trials, 1 to 30 epochs each, two workers. Needs the `train` role, CSRF and same-origin. One job at a time. Results go to `runs/sweep-<name>/sweep.json`; each trial is a run under that folder. Trial runs are nested, so they do not appear in the Runs list.
+- Labeling queue: ranks unlabeled examples by entropy, margin or least confidence and saves human labels to `labeled/<file>.labeled.jsonl`. The source file is never edited. A label must be one of the run's labels, and an example can be labeled once. Needs the `train` role and is audited.
+- Tests: 9 in `tests/test_studio_pages.py`. Suite: 522 passed.

@@ -75,7 +75,7 @@ class App:
         return html.escape(str(x), quote=True)
 
     NAV = [("/", "Dashboard"), ("/runs", "Runs"), ("/train", "Train"), ("/data", "Data"),
-           ("/predict", "Predict"), ("/explain", "Explain"), ("/compare", "Compare"),
+           ("/sweep", "Sweep"), ("/label", "Label"), ("/predict", "Predict"), ("/explain", "Explain"), ("/compare", "Compare"),
            ("/toolkit", "Toolkit"), ("/audit", "Audit")]
 
     def page(self, title: str, body: str, active: str = "") -> str:
@@ -288,6 +288,139 @@ class App:
         threading.Thread(target=work, daemon=True).start()
         return "<div class='note ok'>Training started. Reload this page to see the result.</div>"
 
+
+    # ---- sweep launcher ---------------------------------------------------
+    MAX_TRIALS = 12
+
+    def sweep_form(self, token: str, msg: str = "") -> str:
+        from aistudio.presets import list_presets
+        po = "".join(f"<option value='{self.esc(p.name)}'>{self.esc(p.name)}</option>" for p in list_presets(self.root))
+        do = "".join(f"<option>{self.esc(f)}</option>" for f in self.data_files())
+        done = ""
+        for d in sorted((self.root / "runs").glob("sweep-*/sweep.json"))[::-1][:3] if (self.root / "runs").exists() else []:
+            rows = json.loads(d.read_text(encoding="utf-8"))
+            tr = "".join(f"<tr><td>{self.esc(r['trial'])}</td><td>{self.esc(r['overrides'])}</td>"
+                         f"<td>{self.esc(round(r['best_val_loss'], 4) if r['best_val_loss'] is not None else 'n/a')}</td></tr>"
+                         for r in rows)
+            done += f"<h3>{self.esc(d.parent.name)}</h3><div class='card'><table><tr><th>trial</th><th>settings</th><th>val loss</th></tr>{tr}</table></div>"
+        return self.page("Hyperparameter sweep",
+                         f"{msg}<p class='mut'>Tries every combination of the values you list, ranks them by validation loss, "
+                         f"and saves each trial as its own run. Up to {self.MAX_TRIALS} trials.</p>"
+                         f"<form class='card form' method='post' action='/sweep'><input type='hidden' name='csrf' value='{self.esc(token)}'>"
+                         f"<label>Preset<select name='preset'>{po}</select></label><label>Data file<select name='data'>{do}</select></label>"
+                         "<label>Sweep name<input name='run' placeholder='lr-test' pattern='[A-Za-z0-9._-]{1,60}' required></label>"
+                         "<label>Learning rates (comma separated)<input name='lrs' value='0.05, 0.1, 0.3'></label>"
+                         "<label>N-gram sizes (1, 2 or 3)<input name='ngrams' value='1, 2'></label>"
+                         "<label>Epochs per trial<input name='epochs' type='number' value='8' min='1' max='30'></label>"
+                         "<button class='btn'>Start sweep</button></form>" + done, "/sweep")
+
+    def start_sweep(self, preset: str, data: str, run: str, lrs: str, ngrams: str, epochs: str) -> str:
+        try:
+            require("train", user=self.user, roles_file=self.roles, audit=self.audit, target=f"ui:sweep:{run}")
+        except PermissionDenied as exc:
+            raise UIError(str(exc)) from exc
+        if not RUN_NAME.match(run or "") or len(run) > 60:
+            raise UIError("sweep name may use letters, digits, dot, dash and underscore (up to 60)")
+        name = f"sweep-{run}"
+        root_dir = self.root / "runs" / name
+        if root_dir.exists():
+            raise UIError("a sweep with that name already exists")
+        data_path = self.safe_data(data)
+        try:
+            lr_vals = [float(x) for x in lrs.split(",") if x.strip()]
+            ng_vals = [int(x) for x in ngrams.split(",") if x.strip()]
+            ep = int(epochs or 8)
+        except ValueError as exc:
+            raise UIError("learning rates must be numbers and n-gram sizes whole numbers") from exc
+        if not lr_vals or not ng_vals or any(not 0 < v <= 10 for v in lr_vals) or any(n not in (1, 2, 3) for n in ng_vals):
+            raise UIError("use learning rates in (0, 10] and n-gram sizes 1, 2 or 3")
+        if not 1 <= ep <= 30:
+            raise UIError("epochs must be between 1 and 30")
+        trials = [{"train.lr": lr, "train.ngram_max": n} for lr in dict.fromkeys(lr_vals) for n in dict.fromkeys(ng_vals)]
+        if len(trials) > self.MAX_TRIALS:
+            raise UIError(f"{len(trials)} trials is too many; the limit is {self.MAX_TRIALS}")
+        jid = f"{int(time.time())}-{name}"
+        with self.lock:
+            if any(j["status"] == "running" for j in self.jobs.values()):
+                raise UIError("a job is already running; wait for it to finish")
+            self.jobs[jid] = {"run": name, "status": "running", "detail": f"{len(trials)} trials on {data}"}
+        self.audit.append(self.user, "train", f"ui:{name}", {"preset": preset, "trials": len(trials)})
+
+        def work():
+            from aistudio.data import read_records, stratified_split
+            from aistudio.presets import get_preset, preset_config
+            from aistudio.sweep import run_trials
+            try:
+                get_preset(preset, self.root)
+                splits = stratified_split(read_records(data_path), val=0.15, test=0.15, seed=0)
+                res = run_trials(trials, splits, root_dir, base=preset_config(preset).to_dict(), epochs=ep, workers=2)
+                (root_dir / "sweep.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
+                best = res[0]
+                upd = {"status": "completed", "detail": f"best {best['trial']} val loss {best['best_val_loss']:.4f}"}
+            except Exception as exc:  # noqa: BLE001 - shown to the person
+                upd = {"status": "failed", "detail": str(exc)[:300]}
+            with self.lock:
+                self.jobs[jid].update(upd)
+
+        threading.Thread(target=work, daemon=True).start()
+        return "<div class='note ok'>Sweep started. Reload to see results.</div>"
+
+    # ---- labeling queue ---------------------------------------------------
+    def label_path(self, data: str) -> Path:
+        return self.root / "labeled" / (Path(data).stem + ".labeled.jsonl")
+
+    def _labeled_ids(self, data: str) -> set[str]:
+        p = self.label_path(data)
+        if not p.exists():
+            return set()
+        return {json.loads(x)["id"] for x in p.read_text(encoding="utf-8").splitlines() if x.strip()}
+
+    def label_page(self, token: str, run: str = "", data: str = "", method: str = "entropy", msg: str = "") -> str:
+        files = self.data_files()
+        methods = "".join(f"<option {'selected' if m == method else ''}>{m}</option>"
+                          for m in ("entropy", "margin", "least_confidence"))
+        files_o = "".join(f"<option {'selected' if f == data else ''}>{self.esc(f)}</option>" for f in files)
+        sel = (f"<form method='get' action='/label' class='row'>Model {self._run_select(run)} Data "
+               f"<select name='file'>{files_o}</select><select name='method'>{methods}</select>"
+               "<button class='btn'>Find uncertain examples</button></form>")
+        body = f"{msg}<p class='mut'>The model ranks examples it is least sure about. Label those first: they teach it the most. " \
+               "Your labels are saved to a new file under <code>labeled/</code>; the source file is never changed.</p>" + sel
+        if run and data:
+            from aistudio.data import read_records
+            from aistudio.data.active import rank
+            recs = [r for r in read_records(self.safe_data(data)) if r.id is not None and str(r.id) not in self._labeled_ids(data)]
+            batch = rank(self.run_dir(run), recs, method=method, n=8) if recs else []
+            labels = json.loads((self.run_dir(run) / "result.json").read_text(encoding="utf-8"))["labels"]
+            lo = "".join(f"<option>{self.esc(x)}</option>" for x in labels)
+            rows = "".join(
+                f"<form class='card form' method='post' action='/label'><input type='hidden' name='csrf' value='{self.esc(token)}'>"
+                f"<input type='hidden' name='file' value='{self.esc(data)}'><input type='hidden' name='run' value='{self.esc(run)}'>"
+                f"<input type='hidden' name='id' value='{self.esc(b['id'])}'><p>{self.esc(b['text'])}</p>"
+                f"<p class='mut small'>uncertainty {self.esc(b['score'])}</p><div class='row'><select name='label'>{lo}</select>"
+                "<button class='btn'>Save label</button></div></form>" for b in batch)
+            done = len(self._labeled_ids(data))
+            body += f"<p><span class='pill'>{done} labeled so far</span></p>" + (rows or "<p class='mut'>Nothing left to label in this file.</p>")
+        return self.page("Labeling queue", body, "/label")
+
+    def save_label(self, data: str, run: str, rid: str, label: str) -> str:
+        try:
+            require("train", user=self.user, roles_file=self.roles, audit=self.audit, target=f"ui:label:{data}")
+        except PermissionDenied as exc:
+            raise UIError(str(exc)) from exc
+        from aistudio.data import read_records
+        rec = next((r for r in read_records(self.safe_data(data)) if str(r.id) == rid), None)
+        labels = json.loads((self.run_dir(run) / "result.json").read_text(encoding="utf-8"))["labels"]
+        if rec is None or label not in labels:
+            raise UIError("unknown example or label")
+        if rid in self._labeled_ids(data):
+            raise UIError("that example is already labeled")
+        p = self.label_path(data)
+        p.parent.mkdir(exist_ok=True)
+        with p.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"id": rid, "text": rec.text, "label": label}, ensure_ascii=False) + "\n")
+        self.audit.append(self.user, "label", f"ui:{data}", {"id": rid, "label": label})
+        return "<div class='note ok'>Label saved.</div>"
+
     # ---- predict / explain / compare / toolkit / audit ---------------------
     def _run_select(self, selected: str = "", name: str = "run") -> str:
         return f"<select name='{name}'>" + "".join(
@@ -489,6 +622,11 @@ def make_handler(app: App):
                     return self._send(200, app.toolkit_html())
                 if path == "/train":
                     return self._send(200, app.train_form(app.token))
+                if path == "/sweep":
+                    return self._send(200, app.sweep_form(app.token))
+                if path == "/label":
+                    return self._send(200, app.label_page(app.token, q.get("run", ""), q.get("file", ""),
+                                                          q.get("method", "entropy")))
                 if path == "/data":
                     return self._send(200, app.data_html(q.get("file", "")))
                 if path == "/predict":
@@ -509,7 +647,7 @@ def make_handler(app: App):
 
         def do_POST(self):
             path = urllib.parse.urlparse(self.path).path
-            if path not in ("/predict", "/explain", "/train"):
+            if path not in ("/predict", "/explain", "/train", "/sweep", "/label"):
                 return self._send(404, app.page("Not found", "<p>No such action.</p>"))
             if not self._same_origin():
                 return self._send(403, app.page("Refused", "<p>Cross-origin request refused.</p>"))
@@ -523,11 +661,18 @@ def make_handler(app: App):
                     return self._send(200, app.predict_form(app.token, app.predict(g("run"), g("text")), g("run")))
                 if path == "/explain":
                     return self._send(200, app.explain_form(app.token, app.explain(g("run"), g("text")), g("run")))
+                if path == "/sweep":
+                    note = app.start_sweep(g("preset"), g("data"), g("run"), g("lrs"), g("ngrams"), g("epochs"))
+                    return self._send(200, app.sweep_form(app.token, note))
+                if path == "/label":
+                    note = app.save_label(g("file"), g("run"), g("id"), g("label"))
+                    return self._send(200, app.label_page(app.token, g("run"), g("file"), msg=note))
                 note = app.start_training(g("preset"), g("data"), g("run"), g("seed"))
                 return self._send(200, app.train_form(app.token, note))
             except (UIError, FileNotFoundError, KeyError, ValueError) as exc:
                 msg = f"<div class='note'>{app.esc(exc)}</div>"
-                form_fn = {"/predict": app.predict_form, "/explain": app.explain_form}.get(path, app.train_form)
+                form_fn = {"/predict": app.predict_form, "/explain": app.explain_form, "/sweep": app.sweep_form,
+                           "/label": lambda t, m: app.label_page(t, msg=m)}.get(path, app.train_form)
                 return self._send(400, form_fn(app.token, msg))
 
         def log_message(self, *args):  # keep the terminal quiet; the audit trail is the record
