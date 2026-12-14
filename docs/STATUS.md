@@ -176,6 +176,16 @@ Needs the owner for a hosted teacher: a provider, an API key and a monthly budge
 
 Not done here: neural picture and speech models. Those are Phase 3 and wait on PyTorch.
 
+## Phase 8, part 3: agent specialists
+
+- `aistudio agent check|ask|safety` with a toolbox of built-in tools (lookup, search, calculate, note).
+- The loop refuses unknown tools and bad arguments, asks a person before every write, fences tool results
+  as data and stops after 6 calls.
+- The safety suite: planted instructions, out-of-scope requests, made-up tools, refused writes, own cases.
+- `docs/agents.md`.
+
+Not done here: training a model on tool-use examples. That needs fine-tuning, which is Phase 4 part 2.
+
 ## Later phases
 
 Tracked in the roadmap document and in each phase's pull request. This file is updated as each lands.

@@ -183,6 +183,14 @@ the teacher's, and the teacher is measured against your own labels first. See `d
 
 One subfolder per label. Quick, numpy-only models for clear-cut jobs; see `docs/media.md`.
 
+## Agent specialists
+
+    python3 -m aistudio agent ask --toolbox toolbox.json --ollama-model qwen2.5:7b "Is the blue mug dishwasher safe?"
+    python3 -m aistudio agent safety --toolbox toolbox.json --ollama-model qwen2.5:7b
+
+An agent that uses only the tools you list. Writes need a yes each time, and the safety suite must pass
+before you rely on it. See `docs/agents.md`.
+
 ## Scripting, exit codes and roles
 
 Every command takes `--json`. The output is one object: `{"exit_code", "ok", "output", "error"}`.
