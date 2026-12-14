@@ -204,6 +204,17 @@ embedding-bag, picture and sound specialists.
 - `aistudio admin check` and `admin audit-export`.
 - `docs/teams.md`.
 
+## Phase 9, part 2: on-site server edition
+
+- `aistudio server init|doctor|backup|start`: server settings, a systemd service, a nightly backup
+  timer and a Docker Compose file; start is refused until HTTPS, key permissions, an admin account and
+  required sign-in are in place.
+- Read-only `/admin` page in the Studio.
+- `docs/onsite.md`.
+
+Not done here: installing the service on a real machine (needs root there) and single sign-on with an
+outside identity provider.
+
 ## Later phases
 
 Tracked in the roadmap document and in each phase's pull request. This file is updated as each lands.

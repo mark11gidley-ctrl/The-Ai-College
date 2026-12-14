@@ -822,6 +822,12 @@ def make_handler(app: App):
                         return self._send(200, class_page(app))
                     except LearnPageError as exc:
                         return self._send(403, app.page("Refused", f"<p>{app.esc(exc)}</p>"))
+                if path == "/admin":
+                    from aistudio.team.page import AdminPageError, admin_page
+                    try:
+                        return self._send(200, admin_page(app))
+                    except AdminPageError as exc:
+                        return self._send(403, app.page("Refused", f"<p>{app.esc(exc)}</p>"))
                 if path == "/start" or path.startswith("/start/"):
                     from aistudio import guided
                     page = guided.handle_get(app, path)

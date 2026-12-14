@@ -514,6 +514,8 @@ def build_parser() -> argparse.ArgumentParser:
     add_portable_commands(sub)
     from aistudio.team.cli import add_team_commands
     add_team_commands(sub)
+    from aistudio.onsite_cli import add_server_commands
+    add_server_commands(sub)
     from aistudio.families_cli import add_family_commands
     add_family_commands(sub)
     from aistudio.experiments_cli import add_experiment_commands
