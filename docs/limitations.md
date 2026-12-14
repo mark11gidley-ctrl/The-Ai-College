@@ -28,7 +28,7 @@
 - **`balanced-v2`** is proposed, not the default. Its test accuracy has not been reported, and it will not become the default without more evidence on other data.
 - **Exit codes** come from the shared table, and `main` maps unexpected exceptions to them. Individual command handlers still return their own codes in some places, so a few commands may return 1 where 2 would be more precise.
 - **Access control:** the roles file is trusted, not authenticated. Anyone who can edit `.aistudio/roles.json` can grant themselves admin. The solo default is admin.
-- **API keys** are stored in a local file as SHA-256 hashes. There are no user accounts, no TLS, and no key-management service. Serving is loopback only, so exposing it beyond the machine would need a reverse proxy you configure yourself.
+- **API keys** are stored in a local file as SHA-256 hashes. There is no key-management service. Serving is loopback only unless you give it HTTPS and API keys (see `docs/serving.md`); serving on the public internet would still need a reverse proxy you configure yourself.
 - **Audit log** is plain text inside a hash chain. Anyone with file access can read it. It records hashes for deletions, not record text.
 - **Deletion** removes records from the plaintext and encrypted copies and taints the runs that trained on them. A model that memorized deleted data stays tainted until you retrain it or record a documented exception.
 - **Performance:** on 40,000 records, one run takes about 8 s on 2 CPUs. AdamW updates take about 29% of that and feature hashing about 10%. Feature results are cached per dataset and settings.

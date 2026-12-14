@@ -109,8 +109,8 @@ and record that number with its seed and the date.
 `verify-bundle` checks every checksum without importing. `registry register` needs a license and an author.
 Check `registry promote --help` for its arguments before you promote the version that `serve` will load.
 The key is printed once. Give it to the app that calls the model, and rotate it with `keys revoke` if it
-leaks. `serve` binds to loopback only. If your app runs on another machine, put a reverse proxy with TLS
-in front of it. The server does not do TLS itself.
+leaks. `serve` binds to loopback by default. If your app runs on another machine on the same network,
+start `serve` with `--host`, `--tls-cert` and `--tls-key` (see `docs/serving.md`).
 
 Promotion and rollback need the `promote` permission (admin by default). See `docs/limitations.md` for
 the access-control limits.
