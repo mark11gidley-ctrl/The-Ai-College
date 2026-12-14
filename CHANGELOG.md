@@ -5,6 +5,7 @@
 - Phase 0: `aistudio hardware` command; lint job clean; secret scan now covers every tracked file; status doc updated; first full CI run's failures fixed (SSH status race, Windows paths and line endings).
 - Phase 1: `aistudio project` for real-data projects (import from mbox, folders, CSV; terminal labelling; locked test set; experiment over seeds against naive Bayes and majority baselines with a paired bootstrap); `docs/real-data-guide.md`.
 - Phase 2: Start here guided flow in the Studio (upload, check, label, train and test, try, download, make live, local API, API key); `aistudio desktop` window via pywebview; release workflow that makes a draft release; getting-started and friend-test docs.
+- Phase 4, part 1: `aistudio chat` (build-data, check-data, plan, models, ask, test, modelfile, ollama-create); chat eval harness with checkable answers and a fixed-rubric judge; local-only Ollama client; Chat page in the Studio; `docs/chat-specialists.md`.
 
 ## 0.1.0 (unreleased)
 

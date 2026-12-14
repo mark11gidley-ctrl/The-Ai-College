@@ -77,7 +77,7 @@ class App:
         return html.escape(str(x), quote=True)
 
     NAV = [("/start", "Start here"), ("/", "Dashboard"), ("/runs", "Runs"), ("/train", "Train"), ("/data", "Data"),
-           ("/sweep", "Sweep"), ("/label", "Label"), ("/calibration", "Calibration"), ("/drift", "Drift"), ("/predict", "Predict"), ("/explain", "Explain"), ("/compare", "Compare"),
+           ("/sweep", "Sweep"), ("/label", "Label"), ("/calibration", "Calibration"), ("/drift", "Drift"), ("/predict", "Predict"), ("/explain", "Explain"), ("/compare", "Compare"), ("/chat", "Chat"),
            ("/toolkit", "Toolkit"), ("/audit", "Audit")]
 
     def page(self, title: str, body: str, active: str = "") -> str:
@@ -653,6 +653,7 @@ h2{margin:26px 0 10px;font-size:17px} h3{margin:0 0 8px;font-size:14px;color:var
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
 a.card.link{display:flex;flex-direction:column;gap:4px;text-decoration:none;color:var(--tx)}
 a.card.link:hover{border-color:var(--a);transform:translateY(-1px)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
 .split{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
@@ -750,6 +751,9 @@ def make_handler(app: App):
                     return self._send(200, app.compare_html(a, b))
                 if path.startswith("/runs/"):
                     return self._send(200, app.run_html(path[len("/runs/"):]))
+                if path == "/chat":
+                    from aistudio.chat.page import chat_page
+                    return self._send(200, chat_page(app, app.token))
                 if path == "/start" or path.startswith("/start/"):
                     from aistudio import guided
                     page = guided.handle_get(app, path)
@@ -798,10 +802,27 @@ def make_handler(app: App):
                 return self._send_file(*out)
             return self._send(200, out)
 
+        def _chat_post(self, path: str):
+            from aistudio.chat.page import ChatPageError, handle_post
+            if not self._same_origin():
+                return self._send(403, app.page("Refused", "<p>Cross-origin request refused.</p>"))
+            length = int(self.headers.get("Content-Length", 0) or 0)
+            if length > 40000:
+                return self._send(413, app.page("Too large", "<p>That question is too long.</p>"))
+            form = {k: v[0] for k, v in urllib.parse.parse_qs(self.rfile.read(length).decode("utf-8", "replace")).items()}
+            if not secrets.compare_digest(form.get("csrf", ""), app.token):
+                return self._send(403, app.page("Refused", "<p>Missing or wrong form token. Reload the page.</p>"))
+            try:
+                return self._send(200, handle_post(app, path, form))
+            except ChatPageError as exc:
+                return self._send(400, app.page("Error", f"<p>{app.esc(exc)}</p>"))
+
         def do_POST(self):
             path = urllib.parse.urlparse(self.path).path
             if path.startswith("/start/"):
                 return self._guided_post(path)
+            if path in ("/chat", "/chat/test"):
+                return self._chat_post(path)
             if path not in ("/predict", "/explain", "/train", "/sweep", "/label", "/drift"):
                 return self._send(404, app.page("Not found", "<p>No such action.</p>"))
             if not self._same_origin():
