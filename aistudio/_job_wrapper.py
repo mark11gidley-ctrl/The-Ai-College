@@ -3,6 +3,7 @@
 Usage: python _job_wrapper.py JOB_DIR CMD...
 """
 import json
+import os
 import signal
 import subprocess
 import sys
@@ -19,7 +20,10 @@ def main():
 
     signal.signal(signal.SIGTERM, forward)
     rc = child.wait()
-    (job_dir / "exit.json").write_text(json.dumps({"returncode": rc}), encoding="utf-8")
+    # Write then rename, so a reader never sees a half-written exit record.
+    tmp = job_dir / "exit.json.tmp"
+    tmp.write_text(json.dumps({"returncode": rc}), encoding="utf-8")
+    os.replace(tmp, job_dir / "exit.json")
 
 
 if __name__ == "__main__":

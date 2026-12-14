@@ -95,3 +95,23 @@ def test_windows_detach_uses_new_process_group(monkeypatch):
     assert "creationflags" in kw and "start_new_session" not in kw
     monkeypatch.setattr(J.os, "name", "posix")
     assert J._detach_kwargs() == {"start_new_session": True}
+
+
+def test_status_rechecks_exit_record_when_wrapper_is_gone(tmp_path, monkeypatch):
+    """The wrapper can write exit.json and quit between status()'s two checks; that is not a crash."""
+    import aistudio.jobs as jobs
+    b = LocalBackend(tmp_path / "jobs")
+    d = tmp_path / "jobs" / "j1"
+    d.mkdir()
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "result.json").write_text(json.dumps({"status": "completed"}), encoding="utf-8")
+    (d / "job.json").write_text(json.dumps({"spec": {"run_dir": str(run)}}), encoding="utf-8")
+    (d / "wrapper.pid").write_text("12345", encoding="utf-8")
+
+    def wrapper_finishes_now(pid):
+        (d / "exit.json").write_text(json.dumps({"returncode": 0}), encoding="utf-8")
+        return False
+
+    monkeypatch.setattr(jobs, "pid_alive", wrapper_finishes_now)
+    assert b.status("j1") == "completed"
