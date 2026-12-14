@@ -23,6 +23,6 @@ def code_for(exc: BaseException) -> int:
     if name in {"DataValidationError", "PresetError", "SettingsError", "BundleError", "ValueError",
                 "ServerError"}:
         return VALIDATION
-    if isinstance(exc, (FileNotFoundError, KeyError)):
+    if isinstance(exc, (FileNotFoundError, KeyError)) or name == "TorchMissing":
         return USER_ERROR
     return INTERNAL

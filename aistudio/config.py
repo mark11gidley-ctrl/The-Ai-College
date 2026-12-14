@@ -21,7 +21,7 @@ CONFIG_VERSION = 1
 
 SCHEDULERS = ("constant", "linear", "cosine")
 PRECISIONS = ("fp32", "fp16_emulated")
-MODELS = ("logreg",)  # torch-backed models are reserved; see docs/limitations.md
+MODELS = ("logreg",)  # the config trainer; PyTorch families train through `family train-torch`
 
 SECRET_HINTS = ("password", "secret", "token", "api_key", "apikey", "private_key")
 ENV_REF = re.compile(r"^\$\{env:([A-Z_][A-Z0-9_]*)\}$")

@@ -10,7 +10,8 @@ lands as its own pull request, stacked in phase order, so they merge one at a ti
 
 - About 14,000 lines of Python and roughly 535 tests. The full suite passes on Linux with Python 3.13.
 - A local, privacy-first studio for small specialist **text classifiers**: numpy logistic regression
-  and an embedding-bag model, with crash-and-resume training, encrypted checkpoints, sweeps, data
+  and an embedding-bag model, plus two PyTorch models (a small transformer and a sentence-embedding
+  model) when PyTorch is installed, with crash-and-resume training, encrypted checkpoints, sweeps, data
   quality tools, evaluation, a Studio web UI, a local serving API with hashed keys, roles and an audit log.
 - `ai-hub.exe` builds on GitHub's Windows runners (`build-exe` workflow, manual trigger) and passes
   its smoke test there. It has not yet been opened on a real Windows desktop.
@@ -90,6 +91,22 @@ Needs the owner:
 3. The native window has not been opened on a real Windows desktop yet; only its code and a fake
    window are tested here.
 
+## Phase 3: PyTorch models
+
+- `tinyformer` (small transformer trained from scratch) and `embedhead` (sentence embedding with a small head):
+  `aistudio family train-torch`, `family device`, `family bench --torch`, and `predict` for every model type.
+- Device pick (CUDA, Apple MPS, CPU) and a batch size from the card's memory, halved on out-of-memory.
+- Hashing tokenizer with no vocabulary file; weights saved as arrays, never as pickles.
+- `aistudio family export-onnx` with a tokenizer file beside it; a CI job with PyTorch, onnx and ONNX Runtime
+  checks the export gives the same answers.
+- Tested here with PyTorch 2.15 on CPU. A test shows the small transformer learns word order that the
+  sentence-embedding model, which only sees which words appear, cannot.
+- `docs/pytorch-models.md`.
+
+Not done: serving these models through `aistudio serve` and the registry (they use predict, batch or ONNX for
+now); fine-tuning large downloaded models; testing on a real graphics card.
+Needs the owner: a run on your own PC's graphics card (`aistudio family device`, then `train-torch`).
+
 ## Phase 4, part 1: chat tools (no PyTorch needed)
 
 Done in code:
@@ -104,7 +121,7 @@ Done in code:
 - **Chat** page in the Studio: two models side by side, and a test set run on both in the background.
 - `docs/chat-specialists.md`.
 
-Not done yet: LoRA training and GGUF export (Phase 4, part 2), which need PyTorch; Phase 3.
+Not done yet: LoRA training and GGUF export (Phase 4, part 2).
 Needs the owner: Ollama on your PC with a small model pulled, and a test set written for your subject.
 
 ## Phase 5, part 1: serving a team on the same network
@@ -232,8 +249,8 @@ Tracked in the roadmap document and in each phase's pull request. This file is u
 
 ## Blocked or needs the owner
 
-- torch, and any neural or LLM model: torch is an optional extra in `pyproject.toml`. The code for
-  Phases 3 and 4 is written so the basic app and its tests run without it.
+- torch is an optional extra in `pyproject.toml`; the basic app and its tests run without it. A real
+  graphics-card run needs your PC.
 - Hosted provider: needs a named provider and a monthly budget.
 - Code signing: needs a paid certificate.
 - SSH and cloud backends: need a host or an account.

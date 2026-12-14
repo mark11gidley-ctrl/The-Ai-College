@@ -29,7 +29,7 @@ def sentiment(tmp_path_factory):
 
 # ---- registry -------------------------------------------------------------------
 def test_registry_lists_families():
-    assert families.family_names() == ["logreg", "embedbag"]
+    assert families.family_names() == ["logreg", "embedbag", "tinyformer", "embedhead"]
 
 
 def test_run_without_family_file_is_logreg(sentiment):
