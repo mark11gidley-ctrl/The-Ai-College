@@ -14,6 +14,7 @@
 - Phase 8, part 1: teacher-student training: `aistudio distill label` and `check-teacher`, with the Ollama app or a budget-capped hosted provider as teacher; votes and agreement; teacher labels marked as such; `docs/teacher-student.md`.
 - Phase 8, part 2: picture and sound specialists: `aistudio image train|predict` and `aistudio sound train|predict` on a folder per label, with fixed numpy features, a held-back score against a baseline, and the usual classification and role checks; `docs/media.md`.
 - Phase 8, part 3: agent specialists: `aistudio agent check|ask|safety`, a toolbox file of built-in tools with typed arguments, writes only after a yes each time, tool results fenced as data, and a safety suite (planted instructions, out-of-scope requests, made-up tools, refused writes, your own cases); `docs/agents.md`.
+- Phase 8, part 4: run anywhere: `aistudio portable --to python|js|html` writes one file that runs a text specialist with nothing installed (Raspberry Pi, Node, a browser or phone), giving the same answers as the College; `docs/run-anywhere.md`.
 
 ## 0.1.0 (unreleased)
 

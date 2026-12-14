@@ -186,6 +186,15 @@ Not done here: neural picture and speech models. Those are Phase 3 and wait on P
 
 Not done here: training a model on tool-use examples. That needs fine-tuning, which is Phase 4 part 2.
 
+## Phase 8, part 4: run anywhere
+
+- `aistudio portable --to python|js|html`: one file, no install, no network; tested against the College's
+  own answers (and the BLAKE2b hash in JavaScript against Python's).
+- `docs/run-anywhere.md`.
+
+Not done here: app-store apps (need the owner's developer accounts and signing) and exports for
+embedding-bag, picture and sound specialists.
+
 ## Later phases
 
 Tracked in the roadmap document and in each phase's pull request. This file is updated as each lands.

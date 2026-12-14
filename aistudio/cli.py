@@ -508,6 +508,8 @@ def build_parser() -> argparse.ArgumentParser:
     add_media_commands(sub)
     from aistudio.agent.cli import add_agent_commands
     add_agent_commands(sub)
+    from aistudio.portable import add_portable_commands
+    add_portable_commands(sub)
     from aistudio.families_cli import add_family_commands
     add_family_commands(sub)
     from aistudio.experiments_cli import add_experiment_commands
