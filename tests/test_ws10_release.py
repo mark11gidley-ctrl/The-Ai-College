@@ -107,3 +107,9 @@ def test_installers_check_every_required_package():
     for module, pip_name in REQUIRED_PACKAGES:
         assert f"{module}:{pip_name}" in sh
         assert f"'{module}','{pip_name}'" in ps
+
+
+def test_workflows_do_not_install_the_platform_specific_lockfile():
+    """requirements.lock was made on Linux (pillow 13.0.0.post1 has no Windows build) and needs Python 3.12+."""
+    for f in [".github/workflows/ci.yml", ".github/workflows/build-exe.yml", "scripts/build_exe.ps1"]:
+        assert "requirements.lock" not in (ROOT / f).read_text(encoding="utf-8"), f

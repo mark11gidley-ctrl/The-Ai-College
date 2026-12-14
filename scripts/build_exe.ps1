@@ -4,7 +4,7 @@
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath (Join-Path $PSScriptRoot '..')
 $reply = Read-Host 'Install the required packages and pyinstaller with pip (user install)? [y/N]'
-if ($reply -match '^[Yy]$') { python -m pip install --user -r requirements.lock pyinstaller }
+if ($reply -match '^[Yy]$') { python -m pip install --user -e . pyinstaller }
 python -m PyInstaller --onefile --name ai-hub --noconfirm --clean --paths . --collect-submodules aistudio --hidden-import numpy scripts/ai_hub_exe.py
 if ($LASTEXITCODE -ne 0) { throw 'build failed' }
 Write-Host 'Built: dist\ai-hub.exe  (double-click it to start the hub)'

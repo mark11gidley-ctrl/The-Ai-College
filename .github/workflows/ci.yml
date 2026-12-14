@@ -22,9 +22,8 @@ jobs:
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.lock
           python -m pip install -e .
-          python -m pip install pytest-cov
+          python -m pip install pytest pytest-cov pyyaml
       - name: Test with coverage floor
         run: python -m pytest -q --cov=aistudio --cov-fail-under=70
       - name: Secret scan
@@ -38,6 +37,6 @@ jobs:
         with:
           python-version: "3.12"
       - run: |
-          python -m pip install -r requirements.lock
+          python -m pip install -e .
           python -m pip install pyflakes
           python -m pyflakes aistudio
