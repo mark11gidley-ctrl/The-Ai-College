@@ -74,10 +74,13 @@ there is one. See `docs/pytorch-models.md`.
 
     python3 -m aistudio chat build-data --qa faq.csv --docs my-docs/ -o chatdata/
     python3 -m aistudio chat plan --data chatdata/train.jsonl
+    python3 -m aistudio chat lora-train --base models/Qwen2.5-1.5B-Instruct --data chatdata/train.jsonl --plan -o adapters/shop
+    python3 -m aistudio chat lora-gguf adapters/shop
     python3 -m aistudio chat test --set chat/tests/shop.jsonl --model shop-helper --base qwen2.5:1.5b
 
 Build chat training data from your own documents (with PII redaction), see which small model fits
-your graphics card, and test a fine-tuned model against its base with checkable answers. Uses the
+your graphics card, fine-tune it with LoRA (needs `pip install "aistudio[torch,lora]"`), turn the
+adapter into a GGUF file for Ollama, and test the result against its base with checkable answers. Uses the
 Ollama app on your computer; the Studio's **Chat** page shows two models side by side. See
 `docs/chat-specialists.md`.
 

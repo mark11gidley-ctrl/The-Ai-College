@@ -21,7 +21,7 @@ def code_for(exc: BaseException) -> int:
     if isinstance(exc, PermissionDenied) or name in {"FlowRefused", "LeakageFound", "PermissionError"}:
         return BLOCKED
     if name in {"DataValidationError", "PresetError", "SettingsError", "BundleError", "ValueError",
-                "ServerError"}:
+                "ServerError", "GGUFError"}:
         return VALIDATION
     if isinstance(exc, (FileNotFoundError, KeyError)) or name == "TorchMissing":
         return USER_ERROR

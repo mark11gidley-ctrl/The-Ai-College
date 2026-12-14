@@ -104,7 +104,7 @@ Needs the owner:
 - `docs/pytorch-models.md`.
 
 Not done: serving these models through `aistudio serve` and the registry (they use predict, batch or ONNX for
-now); fine-tuning large downloaded models; testing on a real graphics card.
+now); testing on a real graphics card. Fine-tuning a downloaded chat model is Phase 4 part 2.
 Needs the owner: a run on your own PC's graphics card (`aistudio family device`, then `train-torch`).
 
 ## Phase 4, part 1: chat tools (no PyTorch needed)
@@ -121,8 +121,26 @@ Done in code:
 - **Chat** page in the Studio: two models side by side, and a test set run on both in the background.
 - `docs/chat-specialists.md`.
 
-Not done yet: LoRA training and GGUF export (Phase 4, part 2).
 Needs the owner: Ollama on your PC with a small model pulled, and a test set written for your subject.
+
+## Phase 4, part 2: LoRA fine-tuning and GGUF export
+
+Done in code:
+- `aistudio chat lora-train`: LoRA layers on a frozen base model, loss on the assistant's replies only
+  (through the base model's chat template), AdamW with warm-up and linear decay, gradient accumulation
+  and clipping, a test-set loss each epoch, the batch halved on out-of-memory, settings from `chat plan`.
+- Adapters saved in the Hugging Face PEFT layout (safetensors, no pickle), reloadable and mergeable.
+- `aistudio chat lora-gguf`: a GGUF adapter file in llama.cpp's own layout, for Ollama's `ADAPTER` line,
+  written with numpy alone.
+- Base models load from a folder on this computer; a download needs `--download` and
+  `privacy.network_allowed`.
+- Tested here with PyTorch 2.15 on CPU on a tiny Llama-shaped model, which learns its six answers while
+  its base weights stay unchanged. The CI PyTorch job also trains on a real (random, local) transformers
+  Llama through the command and reads the GGUF file back with llama.cpp's `gguf` package.
+
+Not done yet: 4-bit QLoRA (bitsandbytes), merged full-model GGUF export, and the Studio page for training.
+Needs the owner: a real base model downloaded to your PC, a run on its graphics card, and a check in
+Ollama that the adapter loads and answers better than the base (`chat test`).
 
 ## Phase 5, part 1: serving a team on the same network
 
@@ -201,7 +219,7 @@ Not done here: neural picture and speech models. Those are Phase 3 and wait on P
 - The safety suite: planted instructions, out-of-scope requests, made-up tools, refused writes, own cases.
 - `docs/agents.md`.
 
-Not done here: training a model on tool-use examples. That needs fine-tuning, which is Phase 4 part 2.
+Not done here: training a model on tool-use examples. `chat lora-train` (Phase 4 part 2) can fine-tune on them once they are written as chat examples.
 
 ## Phase 8, part 4: run anywhere
 
