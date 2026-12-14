@@ -56,52 +56,92 @@ def _esc(value) -> str:
     return html.escape(str(value), quote=True)
 
 
+_CSS = """<style>
+:root{--bg:#0c0f17;--panel:#151a26;--panel2:#1c2333;--line:#2a3350;--tx:#e9edf7;--mut:#9aa4bd;--a:#7c9cff;--b:#a78bfa;--ok:#4ade80;--bad:#f87171}
+@media(prefers-color-scheme:light){:root{--bg:#f4f6fb;--panel:#fff;--panel2:#eef1f8;--line:#dde2ee;--tx:#171b26;--mut:#5b6478;--a:#3557e6;--b:#7c3aed;--ok:#15803d;--bad:#c2410c}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(1200px 600px at 10% -10%,rgba(124,156,255,.18),transparent),radial-gradient(900px 500px at 110% 0%,rgba(167,139,250,.16),transparent),var(--bg);color:var(--tx);font:15px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:980px;margin:0 auto;padding:36px 18px 60px}
+.hero{background:linear-gradient(135deg,var(--a),var(--b));color:#fff;border-radius:18px;padding:26px 26px 22px;box-shadow:0 18px 50px -20px rgba(124,156,255,.6)}
+.hero h1{margin:0;font-size:30px;letter-spacing:-.02em}
+.hero p{margin:6px 0 0;opacity:.92}
+.pill{display:inline-block;padding:3px 11px;border-radius:99px;font-size:12px;font-weight:600;background:rgba(255,255,255,.18);margin-top:12px}
+.ok-pill{background:rgba(74,222,128,.18);color:var(--ok)} .bad-pill{background:rgba(248,113,113,.18);color:var(--bad)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}
+.card h2{margin:0 0 8px;font-size:17px}
+.card p{margin:6px 0}
+.mut{color:var(--mut);font-size:13px}
+.btn{display:inline-flex;align-items:center;gap:6px;background:linear-gradient(135deg,var(--a),var(--b));color:#fff;padding:10px 16px;border-radius:10px;text-decoration:none;font-weight:600;margin:6px 8px 6px 0;box-shadow:0 8px 20px -12px var(--a)}
+.btn.ghost{background:var(--panel2);color:var(--tx);border:1px solid var(--line);box-shadow:none}
+.btn:hover{filter:brightness(1.08)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td{padding:9px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+.tag{display:inline-block;min-width:38px;text-align:center;border-radius:6px;padding:2px 6px;font-size:12px;font-weight:700}
+.tag.ok{background:rgba(74,222,128,.16);color:var(--ok)} .tag.fix{background:rgba(248,113,113,.16);color:var(--bad)}
+code{font-size:12.5px;word-break:break-all;color:var(--mut)}
+ul{padding-left:18px;margin:6px 0}
+.feat{display:flex;gap:10px;align-items:flex-start}
+.feat b{display:block}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--a);margin-top:6px;flex:0 0 10px}
+.foot{margin-top:22px;text-align:center}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>"""
+
+
 def hub_page(checks: list[dict], studio_url: str, root: str | Path = ".") -> str:
     """Build the hub page. Every value from the machine or the repo is escaped."""
     root = Path(root)
     all_ok = all(c["ok"] for c in checks)
     rows = "".join(
-        f"<tr><td>{'OK' if c['ok'] else 'FIX'}</td><td>{_esc(c['name'])}</td><td>{_esc(c['detail'])}</td></tr>"
+        f"<tr><td><span class='tag {'ok' if c['ok'] else 'fix'}'>{'OK' if c['ok'] else 'FIX'}</span></td><td>{_esc(c['name'])}</td><td class='mut'>{_esc(c['detail'])}</td></tr>"
         for c in checks
     )
     docs = "".join(
         f"<li>{_esc(label)}: <code>{_esc(str(root / path))}</code></li>" for label, path in DOCS
     )
     status = "Everything is ready." if all_ok else "Something needs fixing (see the table)."
+    status_cls = "ok-pill" if all_ok else "bad-pill"
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <title>The Ai College: Hub</title>
-<style>
-body{{font:15px/1.5 system-ui,sans-serif;max-width:860px;margin:32px auto;padding:0 16px;color:#171b26}}
-h1{{margin:0 0 4px}} .card{{border:1px solid #dde2ee;border-radius:12px;padding:16px;margin:14px 0}}
-a.btn{{display:inline-block;background:#3557e6;color:#fff;padding:9px 14px;border-radius:8px;text-decoration:none;margin:4px 6px 4px 0}}
-table{{width:100%;border-collapse:collapse;font-size:14px}} td{{padding:6px;border-bottom:1px solid #eee;vertical-align:top}}
-code{{font-size:13px;word-break:break-all}} .mut{{color:#5b6478;font-size:13px}}
-</style></head>
-<body>
-<h1>The Ai College</h1>
-<p class="mut">Local hub. Everything here runs on this computer and listens on localhost only.</p>
-
-<div class="card">
-  <h2 style="margin-top:0">Open</h2>
-  <a class="btn" href="{_esc(studio_url)}">Studio (Python web UI)</a>
-  <a class="btn" href="{_esc(BROWSER_APP_URL)}" target="_blank" rel="noopener noreferrer">Browser app (AI Studio)</a>
-  <p class="mut">The browser app is a claude.ai artifact. Only you can open it.</p>
+{_CSS}</head>
+<body><main>
+<div class="hero">
+  <h1>The Ai College</h1>
+  <p>Your local AI studio: build specialists, train them, test them, and keep every run on this machine.</p>
+  <span class="pill {status_cls}">{status}</span>
 </div>
 
-<div class="card">
-  <h2 style="margin-top:0">Setup check</h2>
-  <p>{_esc(status)}</p>
+<div class="grid">
+  <div class="card">
+    <h2>Open</h2>
+    <a class="btn" href="{_esc(studio_url)}">Studio (web UI)</a>
+    <a class="btn ghost" href="{_esc(BROWSER_APP_URL)}" target="_blank" rel="noopener noreferrer">Browser app</a>
+    <p class="mut">The Studio runs on localhost only. The browser app is a claude.ai artifact; only you can open it.</p>
+  </div>
+  <div class="card">
+    <h2>What you can do</h2>
+    <div class="feat"><span class="dot"></span><div><b>Train</b><span class="mut">Naive Bayes and logistic regression, compared by cross-validation</span></div></div>
+    <div class="feat"><span class="dot"></span><div><b>Improve</b><span class="mut">Augmentation, active learning, self-training, curation</span></div></div>
+    <div class="feat"><span class="dot"></span><div><b>Test</b><span class="mut">Regression suites, safety probes, fairness checks, model cards</span></div></div>
+    <div class="feat"><span class="dot"></span><div><b>Protect</b><span class="mut">Local accounts, encrypted keys and backups, audit log</span></div></div>
+  </div>
+</div>
+
+<div class="card" style="margin-top:14px">
+  <h2>Setup check</h2>
   <table>{rows}</table>
 </div>
 
-<div class="card">
-  <h2 style="margin-top:0">Docs on this machine</h2>
+<div class="card" style="margin-top:14px">
+  <h2>Docs on this machine</h2>
   <ul>{docs}</ul>
 </div>
-</body></html>"""
+<p class="mut foot">Everything here runs on this computer and listens on localhost only.</p>
+</main></body></html>"""
 
 
 def _handler(page: str):

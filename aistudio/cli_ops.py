@@ -163,10 +163,10 @@ def cmd_access(args) -> int:
         print(json.dumps({"user": user, "role": role_of(user, ROLES)}, indent=2))
     elif args.action == "set":
         _need("promote", args)
-        roles = json.loads(ROLES.read_text()) if ROLES.exists() else {}
+        roles = json.loads(ROLES.read_text(encoding="utf-8")) if ROLES.exists() else {}
         roles[args.user] = args.role
         ROLES.parent.mkdir(parents=True, exist_ok=True)
-        ROLES.write_text(json.dumps(roles, indent=2))
+        ROLES.write_text(json.dumps(roles, indent=2), encoding="utf-8")
         _audit().append(current_user(), "set_role", args.user, {"role": args.role})
         print(f"{args.user} is now {args.role}")
     return 0

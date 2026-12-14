@@ -42,6 +42,38 @@ class JobBackend(ABC):
     def fetch(self, job_id: str) -> Path: ...
 
 
+def _detach_kwargs() -> dict:
+    """Start the job in its own process group so Ctrl+C in the terminal does not reach it.
+    On POSIX that is a new session; on Windows it is CREATE_NEW_PROCESS_GROUP."""
+    if os.name == "nt":
+        return {"creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)}
+    return {"start_new_session": True}
+
+
+def pid_alive(pid: int) -> bool:
+    """True when a process with this id exists. Never sends a signal to check.
+
+    On Windows, os.kill(pid, 0) is not a probe (signal 0 maps to CTRL_C_EVENT and can reach the
+    wrong process group), so we ask tasklist instead."""
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        import subprocess as _sp
+        try:
+            out = _sp.run(["tasklist", "/FI", f"PID eq {pid}", "/NH", "/FO", "CSV"],
+                          capture_output=True, text=True, timeout=10).stdout
+        except (OSError, _sp.SubprocessError):
+            return False
+        return f'"{pid}"' in out
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True  # exists, owned by someone else
+    return True
+
+
 class LocalBackend(JobBackend):
     def __init__(self, root: str | Path):
         self.root = Path(root)
@@ -61,33 +93,29 @@ class LocalBackend(JobBackend):
         cmd = [sys.executable, "-m", "aistudio", "train", spec["config"], spec["data"], spec["run_dir"]]
         if spec.get("allow_sensitive"):
             cmd.append("--allow-sensitive")
-        (d / "job.json").write_text(json.dumps({"spec": spec, "cmd": cmd, "submitted": time.time()}, indent=2))
+        (d / "job.json").write_text(json.dumps({"spec": spec, "cmd": cmd, "submitted": time.time()}, indent=2), encoding="utf-8")
         log = open(d / "stdout.log", "w")
         wrapper = subprocess.Popen(
             [sys.executable, str(Path(__file__).with_name("_job_wrapper.py")), str(d), *cmd],
             stdout=log, stderr=subprocess.STDOUT, cwd=str(Path(__file__).resolve().parents[1]),
-            start_new_session=True,
+            **_detach_kwargs(),
         )
-        (d / "wrapper.pid").write_text(str(wrapper.pid))
+        (d / "wrapper.pid").write_text(str(wrapper.pid), encoding="utf-8")
         return job_id
 
     def status(self, job_id: str) -> str:
         d = self._dir(job_id)
         exit_file = d / "exit.json"
         if exit_file.exists():
-            exit_info = json.loads(exit_file.read_text())
+            exit_info = json.loads(exit_file.read_text(encoding="utf-8"))
             if exit_info.get("returncode") not in (0, None):
                 return "failed"
-            run_result = Path(json.loads((d / "job.json").read_text())["spec"]["run_dir"]) / "result.json"
+            run_result = Path(json.loads((d / "job.json").read_text(encoding="utf-8"))["spec"]["run_dir"]) / "result.json"
             if run_result.exists():
-                return json.loads(run_result.read_text())["status"]
+                return json.loads(run_result.read_text(encoding="utf-8"))["status"]
             return "failed"
-        pid = int((d / "wrapper.pid").read_text())
-        try:
-            os.kill(pid, 0)
-            return "running"
-        except ProcessLookupError:
-            return "failed"  # wrapper died without writing an exit record
+        pid = int((d / "wrapper.pid").read_text(encoding="utf-8"))
+        return "running" if pid_alive(pid) else "failed"  # wrapper died without writing an exit record
 
     def logs(self, job_id: str) -> str:
         p = self._dir(job_id) / "stdout.log"
@@ -97,11 +125,11 @@ class LocalBackend(JobBackend):
         d = self._dir(job_id)
         if self.status(job_id) != "running":
             return
-        os.kill(int((d / "wrapper.pid").read_text()), signal.SIGTERM)
+        os.kill(int((d / "wrapper.pid").read_text(encoding="utf-8")), signal.SIGTERM)
 
     def fetch(self, job_id: str) -> Path:
         d = self._dir(job_id)
-        run_dir = Path(json.loads((d / "job.json").read_text())["spec"]["run_dir"])
+        run_dir = Path(json.loads((d / "job.json").read_text(encoding="utf-8"))["spec"]["run_dir"])
         if not (run_dir / "result.json").exists():
             raise FileNotFoundError(f"job {job_id} has no finished result yet")
         return run_dir

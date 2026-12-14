@@ -69,3 +69,28 @@ def test_cancel_sends_sigterm_so_the_run_checkpoints_and_pauses(tmp_path):
     state = b.wait(job, timeout=120)
     assert state == "paused", b.logs(job)
     assert (run / "checkpoints" / "last.npz").exists()
+
+
+def test_windows_liveness_never_sends_signal_zero(monkeypatch):
+    """On Windows os.kill(pid, 0) can send CTRL_C_EVENT; pid_alive must use tasklist instead."""
+    from aistudio import jobs as J
+    calls = []
+
+    class R:
+        stdout = '"4242","python.exe","1234","Console","1","10,000 K"\n'
+
+    monkeypatch.setattr(J.os, "name", "nt")
+    monkeypatch.setattr(J.os, "kill", lambda *a: calls.append(a))
+    monkeypatch.setattr("subprocess.run", lambda *a, **k: R())
+    assert J.pid_alive(4242) is True
+    assert J.pid_alive(9999) is False
+    assert calls == []
+
+
+def test_windows_detach_uses_new_process_group(monkeypatch):
+    from aistudio import jobs as J
+    monkeypatch.setattr(J.os, "name", "nt")
+    kw = J._detach_kwargs()
+    assert "creationflags" in kw and "start_new_session" not in kw
+    monkeypatch.setattr(J.os, "name", "posix")
+    assert J._detach_kwargs() == {"start_new_session": True}

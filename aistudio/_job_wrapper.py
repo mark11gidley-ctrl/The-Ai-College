@@ -19,7 +19,7 @@ def main():
 
     signal.signal(signal.SIGTERM, forward)
     rc = child.wait()
-    (job_dir / "exit.json").write_text(json.dumps({"returncode": rc}))
+    (job_dir / "exit.json").write_text(json.dumps({"returncode": rc}), encoding="utf-8")
 
 
 if __name__ == "__main__":

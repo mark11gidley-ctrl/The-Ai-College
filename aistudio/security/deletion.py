@@ -83,7 +83,7 @@ def delete_records(data_path: str | Path, ids: list[str], *, audit: AuditLog, ru
 
     tainted = runs_using(runs_root, old_hash)
     taint_file = Path(taint_path)
-    entries = json.loads(taint_file.read_text()) if taint_file.exists() else []
+    entries = json.loads(taint_file.read_text(encoding="utf-8")) if taint_file.exists() else []
     entries += [{"run": name, "data_hash": old_hash, "reason": "record deleted"} for name in tainted]
     _write_taints(taint_file, entries)
 

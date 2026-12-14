@@ -371,7 +371,7 @@ def cmd_doctor(args) -> int:
 
     add("cpu count", True, str(os.cpu_count()))
     try:
-        mem_kb = next(int(line.split()[1]) for line in Path("/proc/meminfo").read_text().splitlines()
+        mem_kb = next(int(line.split()[1]) for line in Path("/proc/meminfo").read_text(encoding="utf-8").splitlines()
                       if line.startswith("MemTotal"))
         add("RAM", True, f"{mem_kb / 1e6:.1f} GB")
     except (OSError, StopIteration):

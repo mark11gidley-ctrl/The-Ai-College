@@ -138,3 +138,31 @@ These are the defaults the owner asked to take. Each can be changed by a later d
 - Sourcing: no domains approved. Each domain needs an explicit `source approve`.
 - Browser app at `/home/claude/ai-studio/index.html`: left unchanged. Its fate is still open; it is not part of this repo.
 - Stray `pid` file in the repo root (5 bytes, written by job tests): not committed and not part of the codebase.
+
+## Installer and launcher: release bundle
+
+- Built: `scripts/build_release.py` writes `dist/the-ai-college-<version>.zip` and a `.sha256` file. The zip holds the app, docs, `ai-hub`, `ai-hub.cmd`, `install.sh`, `install.ps1` and the release notes. It excludes `.aistudio` state, tests, git data, caches, key and ledger files, and refuses to build if any file matches a secret pattern.
+- Install path for users: unzip, then run `install.sh` (Linux/macOS) or `install.ps1` (Windows). Installers need Python 3.10+ and numpy and ask before installing anything. The launcher then runs the hub preflight and opens the Studio UI.
+- Not built: a standalone executable. PyInstaller is not installed in this sandbox and package installs are off. Adding it is the next step once it can be installed, and that choice belongs in a decision entry.
+- Tests: `tests/test_release_bundle.py` (5 tests). Suite: 507 passed.
+- Not verified on a real Windows or macOS machine.
+
+## Windows support and hub UI (this round)
+
+- Process liveness: `jobs.pid_alive` uses `tasklist` on Windows. The old `os.kill(pid, 0)` check is not a probe there (signal 0 maps to CTRL_C_EVENT). Covered by `tests/test_jobs.py`.
+- Job detach: Windows jobs start in their own process group (`CREATE_NEW_PROCESS_GROUP`). `start_new_session` is POSIX-only and was silently ignored on Windows.
+- Text I/O: every `read_text` and `write_text` in `aistudio/` now sets `encoding="utf-8"`. The Windows default is cp1252, which corrupts non-ASCII data. An AST test in the suite fails any new call that omits it.
+- Launcher: `ai-hub.cmd` checks Python 3.10+ before running it, so the Microsoft Store stub is skipped. The file uses CRLF line endings. Static tests cover this in `tests/test_windows_launcher.py`.
+- Hub page: restyled as a dark dashboard that follows the system light/dark setting. It keeps the strict content-security policy and no scripts.
+- Not verified: none of this has run on a real Windows machine. `cmd.exe` and PowerShell were not available in the sandbox.
+- Not built: the "a ton of features" request. The Studio web UI (`aistudio/webui.py`, about 200 lines) is still plain. The richer training toolkit lives only in the separate browser artifact and has not been ported.
+
+## Studio UI rebuild (this round)
+
+- New design: sidebar layout, dark theme that follows the system setting, gradient accents, stat cards, inline SVG charts, bar charts. Still no scripts; the strict Content-Security-Policy is unchanged.
+- New pages: Dashboard, Runs (loss and accuracy charts), Train, Data inspector, Explain, Compare, Toolkit. Predict and Audit were restyled.
+- **Behaviour change:** the Studio can now start training. The old module doc said training stays in the CLI. Training from the UI needs the `train` role, the per-start CSRF token and a same-origin request, writes an audit entry, allows one job at a time, rejects run names that exist or contain path characters, and only reads data files inside the project folder. Reverse this by removing the `/train` POST route in `aistudio/webui.py`.
+- Still CLI-only: promotion, deletion, key changes, rollback, backups.
+- Data inspector flags duplicates, class imbalance of 3x or more, classes under 10 examples, and possible emails or phone numbers.
+- Tests: `tests/test_studio_pages.py` (7 tests), including a real training run through the UI. Suite: 520 passed.
+- Not built: charts for calibration and drift, labeling queue, sweep launcher, and a hosted-model connector page. These work from the CLI.

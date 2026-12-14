@@ -80,7 +80,7 @@ def _rotate(a) -> int:
     gate("configure", "rotate-key")
     try:
         old = load_key()
-        new = base64.b64decode(Path(a.new_key_file).read_text().strip(), validate=True)
+        new = base64.b64decode(Path(a.new_key_file).read_text(encoding="utf-8").strip(), validate=True)
     except (CryptoError, ValueError, OSError) as exc:
         print(str(exc))
         return exitcodes.USER_ERROR
