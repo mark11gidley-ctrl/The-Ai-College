@@ -113,7 +113,7 @@ class App:
         return html.escape(str(x), quote=True)
 
     NAV = [("/start", "Start here"), ("/", "Dashboard"), ("/runs", "Runs"), ("/train", "Train"), ("/data", "Data"),
-           ("/sweep", "Sweep"), ("/label", "Label"), ("/calibration", "Calibration"), ("/drift", "Drift"), ("/predict", "Predict"), ("/explain", "Explain"), ("/compare", "Compare"), ("/chat", "Chat"),
+           ("/sweep", "Sweep"), ("/label", "Label"), ("/calibration", "Calibration"), ("/drift", "Drift"), ("/predict", "Predict"), ("/explain", "Explain"), ("/compare", "Compare"), ("/chat", "Chat"), ("/learn", "Learn"),
            ("/toolkit", "Toolkit"), ("/audit", "Audit")]
 
     def page(self, title: str, body: str, active: str = "") -> str:
@@ -809,6 +809,16 @@ def make_handler(app: App):
                 if path == "/chat":
                     from aistudio.chat.page import chat_page
                     return self._send(200, chat_page(app, app.token))
+                if path == "/learn":
+                    from aistudio.college.page import learn_page
+                    return self._send(200, learn_page(app, app.token, lesson=q.get("lesson", ""),
+                                                      run=q.get("run", ""), data=q.get("data", "")))
+                if path == "/learn/class":
+                    from aistudio.college.page import LearnPageError, class_page
+                    try:
+                        return self._send(200, class_page(app))
+                    except LearnPageError as exc:
+                        return self._send(403, app.page("Refused", f"<p>{app.esc(exc)}</p>"))
                 if path == "/start" or path.startswith("/start/"):
                     from aistudio import guided
                     page = guided.handle_get(app, path)
@@ -872,8 +882,25 @@ def make_handler(app: App):
             except ChatPageError as exc:
                 return self._send(400, app.page("Error", f"<p>{app.esc(exc)}</p>"))
 
+        def _learn_post(self, path: str):
+            from aistudio.college.page import LearnPageError, handle_post
+            if not self._same_origin():
+                return self._send(403, app.page("Refused", "<p>Cross-origin request refused.</p>"))
+            form = self._read_form(4000)
+            if form is None:
+                self.close_connection = True
+                return self._send(413, app.page("Too large", "<p>That request is too large.</p>"))
+            if not secrets.compare_digest(form.get("csrf", ""), app.token):
+                return self._send(403, app.page("Refused", "<p>Missing or wrong form token. Reload the page.</p>"))
+            try:
+                return self._send(200, handle_post(app, path, form))
+            except (LearnPageError, UIError) as exc:
+                return self._send(400, app.page("Error", f"<p>{app.esc(exc)}</p>"))
+
         def _post(self):
             path = urllib.parse.urlparse(self.path).path
+            if path in ("/learn/done", "/learn/check"):
+                return self._learn_post(path)
             if path.startswith("/start/"):
                 return self._guided_post(path)
             if path in ("/chat", "/chat/test"):

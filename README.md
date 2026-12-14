@@ -147,6 +147,15 @@ installed. A plugin runs only after an admin trusts it, and any change to its fi
 away. It runs in its own Python process with no API keys, an empty working folder and a time limit.
 That isn't a sandbox, so read a plugin's code before you trust it. See `docs/sharing.md`.
 
+## Learning as you build
+
+    python3 -m aistudio learn lesson overfitting --run runs/my-run
+    python3 -m aistudio learn check spam-hour --run runs/my-run
+
+Short lessons that look at your own run or data, and challenges scored on a hidden test set. Progress
+and a local completion page (not an accredited qualification). The Studio has the same under **Learn**.
+See `docs/college.md`.
+
 ## Scripting, exit codes and roles
 
 Every command takes `--json`. The output is one object: `{"exit_code", "ok", "output", "error"}`.

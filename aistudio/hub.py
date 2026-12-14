@@ -25,7 +25,7 @@ DOCS = [
     ("Getting started", "docs/getting-started.md"),
     ("Quickstart", "docs/quickstart.md"),
     ("Specialist guide", "docs/how-to-build-a-good-specialist.md"),
-    ("Chat specialists", "docs/chat-specialists.md"), ("Team mode", "docs/team-mode.md"), ("Sharing", "docs/sharing.md"),
+    ("Chat specialists", "docs/chat-specialists.md"), ("Team mode", "docs/team-mode.md"), ("Sharing", "docs/sharing.md"), ("The College", "docs/college.md"),
     ("Manual test script", "docs/manual-test-script.md"),
     ("Status", "docs/STATUS.md"),
     ("Limitations", "docs/limitations.md"),
