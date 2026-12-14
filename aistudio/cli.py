@@ -14,7 +14,6 @@
 from __future__ import annotations
 
 import argparse
-import datetime as _dt
 import json
 import os
 import platform
@@ -38,7 +37,7 @@ from aistudio.data.versioning import content_hash
 from aistudio.eval import evaluate_run
 from aistudio.security.audit import AuditLog
 from aistudio.security.classify import (
-    CLASSES, PolicyError, check_training, meta_path, read_meta, write_meta,
+    CLASSES, PolicyError, check_training, read_meta, write_meta,
 )
 from aistudio.security.crypto import CryptoError, decrypt_bytes, encrypt_file, generate_key, load_key
 from aistudio.security.deletion import delete_records, find_expired, purge_expired
@@ -509,6 +508,8 @@ def build_parser() -> argparse.ArgumentParser:
     add_sourcing_commands(sub)
     from aistudio.plugins_cli import add_plugin_commands
     add_plugin_commands(sub)
+    from aistudio.hardware import add_hardware_command
+    add_hardware_command(sub)
     sub.add_parser("doctor", help="check hardware, libraries, and disk").set_defaults(fn=cmd_doctor)
     return p
 

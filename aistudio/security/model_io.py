@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from aistudio.security.crypto import KEY_ENV, decrypt_bytes, encrypt_bytes, load_key
+from aistudio.security.crypto import decrypt_bytes, encrypt_bytes, load_key
 
 PLAIN = "model_state.npz"
 ENC = "model_state.npz.enc"

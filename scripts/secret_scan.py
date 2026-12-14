@@ -2,6 +2,7 @@
 
   python3 scripts/secret_scan.py --staged     # what a pre-commit hook runs
   python3 scripts/secret_scan.py FILE...
+  python3 scripts/secret_scan.py              # every tracked file (what CI runs)
 
 A line containing "secret-scan: ignore" is skipped; use it only for test fixtures.
 """
@@ -28,6 +29,11 @@ def staged_files() -> list[str]:
     return [f for f in out.stdout.splitlines() if f]
 
 
+def tracked_files() -> list[str]:
+    out = subprocess.run(["git", "ls-files"], capture_output=True, text=True, check=True)
+    return [f for f in out.stdout.splitlines() if f]
+
+
 def scan(paths: list[str]) -> list[str]:
     hits = []
     for name in paths:
@@ -44,7 +50,10 @@ def scan(paths: list[str]) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
-    files = staged_files() if argv[:1] == ["--staged"] else argv
+    if argv[:1] == ["--staged"]:
+        files = staged_files()
+    else:
+        files = argv or tracked_files()  # no arguments: scan the whole repository, not nothing
     hits = scan(files)
     for h in hits:
         print(h, file=sys.stderr)

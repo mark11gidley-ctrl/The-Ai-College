@@ -1,84 +1,58 @@
 # Project status
 
-Last updated: 2026-12-09. Repository `/home/claude/The-Ai-College`, branch `main`. Tests: 317 passing (`python3 -m pytest -q`). Published at `github.com/mark11gidley-ctrl/The-Ai-College`: commits `44a08cb` (phases 1 to 8) and `c6268d6` (MIT license). The installer and AI Hub (this round) are not yet committed.
+Last updated: 2026-12-14. The only source of truth is the GitHub repository
+`github.com/mark11gidley-ctrl/The-Ai-College`. Older copies in earlier sandboxes are out of date.
 
-Only `/home/claude/The-Ai-College` is the working copy. The older `/home/claude/ai-studio-platform` copy is out of date and must not be used.
+Work now follows the roadmap (the Claude Doc "The Ai College roadmap", Phases 0 to 10). Each phase
+lands as its own pull request, stacked in phase order, so they merge one at a time.
 
-## Browser app (`/home/claude/ai-studio/index.html`)
+## Where it stands
 
-Separate from the Python repo. Left unchanged in this round. Whether to retire, merge or keep it is still open, and the app stays as it is until that is decided. Artifact `b706eda8-…`.
+- About 14,000 lines of Python and roughly 535 tests. The full suite passes on Linux with Python 3.13.
+- A local, privacy-first studio for small specialist **text classifiers**: numpy logistic regression
+  and an embedding-bag model, with crash-and-resume training, encrypted checkpoints, sweeps, data
+  quality tools, evaluation, a Studio web UI, a local serving API with hashed keys, roles and an audit log.
+- `ai-hub.exe` builds on GitHub's Windows runners (`build-exe` workflow, manual trigger) and passes
+  its smoke test there. It has not yet been opened on a real Windows desktop.
+- Every accuracy number so far comes from synthetic or demo data. None of them says how good a model
+  is on a real job yet (see `docs/limitations.md`).
 
-## The spec, phase by phase
+## Phase 0: lock in what exists
 
-Spec: "Make The Ai College Substantially Better", Phases 1 to 8.
+Done in code:
+- `aistudio hardware`: reports CPU, RAM, free disk, any graphics card (through `nvidia-smi`, or torch
+  if installed) and which roadmap tiers this machine can train, with safe starting batch sizes.
+  `--save FILE` writes the report as JSON so it can be attached to an issue or shared.
+- CI lint job: every `pyflakes` warning fixed (unused imports, one undefined type name, two dead
+  variables), so the `types-and-lint` job can pass.
+- Secret scan: run with no arguments it used to scan zero files, so CI's scan checked nothing. It now
+  scans every tracked file. One fake key in a test is marked as a fixture.
+- This status file brought up to date.
 
-### Phase 1: confirm and measure (done)
-- Sweep on `hard.jsonl` (18,000 records, 12 classes, 12% noise) over 1- to 3-gram features, 2^14 and 2^16 hash sizes, and weight decay, with three seeds. Validation accuracy only. Script and results live outside the repo in `/home/claude/bench/`.
-- Findings on that data: unigrams and bigrams did as well as trigrams. The trigram gain was within noise and driven by one early-stopped seed. Weight decay had at most a small effect. Epochs, patience and batch size mattered about as much as the features.
-- Trigrams are now possible with `ngram_max = 3`, but only as an opt-in. No default changed.
-- Not done: the `thorough` sweep, and a 2^18 hash size (about 125 s per run). It is noted, not proposed as a profile.
+Needs the owner's PC (cannot be done from a cloud sandbox):
+1. Download `ai-hub.exe` from the latest successful `build-exe` run, open it, click through every Studio
+   page and note anything broken.
+2. Run `python -m aistudio hardware` (or `nvidia-smi`) and keep the result. It decides how far
+   Phases 3 and 4 can go locally.
 
-### Phase 2: training speed and quality (done, opt-in where noted)
-- Lazy AdamW (`optimizer = "lazy_adamw"`): opt-in. Faster but less accurate on the benchmark data, so off by default. It matches dense AdamW exactly only when every feature appears in every step.
-- Label smoothing: measured worse (0.773 against 0.811 validation). Available, off by default.
-- Balanced class weights: no measurable change on the balanced benchmark. Available, off by default.
-- Best-epoch restore (`restore_best`): +3.7 points on validation. Off by default in `balanced`; on in `balanced-v2`.
-- `balanced-v2` (version 2): restore and lazy AdamW together, 85.9% validation on `hard.jsonl`. Proposed, not the default. Its test accuracy has not been reported.
-- LR finder: now returns a smoothed curve and a suggested rate. It flags when the loss never diverged, rather than suggesting the top of the range.
-- Early-stopping review: the overfitting is after epoch 1 on this data. `curves` reports the best epoch and whether patience stopped the run.
-- Config and profile hashes omit new fields at their defaults. The four existing profile hashes and the default config hash are unchanged, so existing runs still resume.
+Decisions still open (owner's call):
+- Retire, merge or keep the older separate browser app.
+- Keep the repository public or make it private.
 
-### Phase 3: data quality (done)
-- Per-example quality flags written to a new CSV. Never edits data.
-- Label-noise review: suspect rows go to a CSV for a person to decide. `edits_made` is always 0.
-- Holdout lock and verify: refuses to change an existing lock.
-- Column mapping preview and write to a new JSONL. Label queue to new records.
-- Augmentation applies to training data only.
+## Later phases
 
-### Phase 4: evaluation (done)
-- Slice metrics by length bucket, paired bootstrap comparison, temperature-scaled calibration with ECE, and markdown or HTML model reports.
+Tracked in the roadmap document and in each phase's pull request. This file is updated as each lands.
 
-### Phase 5: skills and creation (done)
-- Skill packs: create, validate, pack, install and list. Per-file and manifest checksums. Validation rejects unknown keys, secret-like values and executable content. Install never runs code and never overwrites.
-- Three built-in demo packs. They are marked as demo.
-- `create` runs a data check and stops before training if it fails. It never promotes.
+## Blocked or needs the owner
 
-### Phase 6: web UI and CLI (done)
-- `ui`: loopback only, with a CSRF token, Origin check, escaped output and a strict Content-Security-Policy. Mutating actions check the role.
-- Uniform `--json` envelope `{exit_code, ok, output, error}` for every command.
-- Exit codes: 0 success, 1 user error, 2 validation, 3 blocked, 4 internal. `main` maps exceptions to these. Individual handlers still return their own codes in some places.
-
-### Phase 7: serving, security and audit (done)
-- API keys: stored as hashes, with scopes, expiry and revocation. Issued, listed and revoked from the CLI (`keys`). `serve --api-keys` enforces them on `/predict` and `/metrics`.
-- Per-key rate limits, and denials counted and written to the audit log.
-- Role gates on every audited mutation. A test scans the source and fails on any gap. Read-only exceptions are listed in the test with a reason.
-- A live check confirmed that a viewer's delete and settings change both exit 3 and leave a denial in the hash-chained audit log.
-- Webhook notifications and the hosted-provider transport are off by default (`privacy.network_allowed`).
-- Not done: exit codes on every handler's return path.
-
-### Install and launch (added 2026-12-09)
-- `install.sh` (Linux and macOS): checks Python 3.10+ and numpy, asks before installing numpy, creates `.aistudio/`, offers to link `ai-hub`, and runs the setup check.
-- `./ai-hub` starts the AI Hub: a localhost page with the setup check, a link to the Studio UI (started in the same process), a link to the browser app, and links to docs. `./ai-hub --check` prints the check.
-- Tested on Linux: the setup check, hub page, 404 and 405 responses, loopback binding, shutdown on Ctrl+C or timeout, and bash syntax of the Linux scripts.
-- Not tested: `install.ps1` and `ai-hub.cmd` (written for Windows, PowerShell not available here), the macOS path, and a machine without numpy.
-
-### Phase 8: docs and release readiness (in progress)
-- Done in this round: README, limitations, OpenAPI (route list unchanged; security and error responses added), this status file, the manual test script, the specialist guide, and shell completion scripts in `docs/completions/`.
-- Still to do: regenerate the handoff document at `/home/claude/handoff/THE_AI_COLLEGE_HANDOFF.md`.
-
-## Blocked (needs something outside this environment or a decision from you)
-
-- torch, and any LLM or vision model: no package installs and no network.
-- Name and face PII detection: needs a model or a library that is not installed.
-- GUI wrapper: needs a Rust crate cache.
-- SSH and cloud backends: need a host or an account.
-- Keychain key storage: needs a keychain library and approval to add it.
+- torch, and any neural or LLM model: torch is an optional extra in `pyproject.toml`. The code for
+  Phases 3 and 4 is written so the basic app and its tests run without it.
 - Hosted provider: needs a named provider and a monthly budget.
-- GitHub push: the token is invalid.
-- Commit: not requested yet.
+- Code signing: needs a paid certificate.
+- SSH and cloud backends: need a host or an account.
 
-## Earlier work, kept for reference
+## Reference
 
-- Data pipeline, training engine, config validation, spend ledger, audit chain, encryption at rest, registry, bundles, sweeps, tracking and evaluation were built in earlier rounds. Their tests are in `tests/`.
-- Phase 0 audit: `docs/phase0-audit.md`.
-- Scraper and browser-based sources: no sites approved. Policy in `docs/scraping-policy.md`.
+- Phase 0 audit from the first build: `docs/phase0-audit.md`.
+- Design decisions: `docs/DECISIONS.md`.
+- What is not built and why: `docs/limitations.md`.

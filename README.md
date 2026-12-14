@@ -24,6 +24,7 @@ setup check and exits. The Windows scripts were written without a Windows machin
     python3 -m aistudio eval ./my-bot/run ./my-bot/data.jsonl
     python3 -m aistudio curves ./my-bot/run
     python3 -m aistudio doctor
+    python3 -m aistudio hardware      # GPU, RAM and which model sizes this machine can train
 
 The `presets new` data is generated demo data. Replace it with real labelled examples before you rely on
 any number the model reports. `presets train` says `"data_kind": "demo"` in its output for that reason.

@@ -16,7 +16,7 @@ from typing import Any
 import numpy as np
 
 from aistudio.data.clean import detect_language
-from aistudio.data.io import read_records, write_jsonl
+from aistudio.data.io import write_jsonl
 from aistudio.data.schema import Record
 from aistudio.data.split import Splits, stratified_split
 

@@ -14,7 +14,6 @@ from typing import Callable
 
 import numpy as np
 
-from ..text import tokens
 from .schema import Record
 
 Generator = Callable[[str, np.random.RandomState], list[str]]

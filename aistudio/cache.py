@@ -10,10 +10,14 @@ import os
 import shutil
 import uuid
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 
 FEATURIZER_VERSION = "1"
+
+if TYPE_CHECKING:  # only for the type hint; a runtime import would cycle through aistudio.train
+    from aistudio.train.model import Example
 
 
 def cache_key(dataset_hash: str, ngram_max: int, n_features: int) -> str:

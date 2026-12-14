@@ -5,7 +5,6 @@ from __future__ import annotations
 
 from collections import defaultdict
 
-import numpy as np
 
 MIN_N = 30
 FOUR_FIFTHS = 0.8

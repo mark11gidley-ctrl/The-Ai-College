@@ -20,7 +20,6 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Callable
 
-from aistudio.config import RunConfig  # noqa: F401  (kept for typing consumers)
 
 TERMINAL = {"completed", "early_stopped", "incomplete", "paused", "budget_exceeded", "failed", "cancelled"}
 

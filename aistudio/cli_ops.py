@@ -6,13 +6,11 @@ require() so the role checks run before anything changes.
 from __future__ import annotations
 
 import json
-import os
 import sys
 from pathlib import Path
 
 import yaml
 
-from aistudio.config import RunConfig
 from aistudio.data import read_records, stratified_split
 from aistudio.jobs import LocalBackend
 from aistudio.registry import Registry, RegistryError
@@ -90,7 +88,7 @@ def cmd_serve(args) -> int:
 
 # ---- sweeps --------------------------------------------------------------
 def cmd_sweep(args) -> int:
-    from aistudio.sweep import grid, markdown_table, random_search, run_trials, successive_halving
+    from aistudio.sweep import grid, markdown_table, random_search, run_trials
     _need("train", args)
     spec = yaml.safe_load(Path(args.spec).read_text(encoding="utf-8"))
     base = spec.get("base", {})

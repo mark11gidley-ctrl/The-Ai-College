@@ -27,7 +27,7 @@ import numpy as np
 from ..config import RunConfig
 from ..data.split import Splits
 from .checkpoint import CheckpointError, CheckpointStore, LAST
-from .model import Example, LogReg, featurize_all, softmax
+from .model import Example, LogReg, softmax
 from ..cache import featurize_cached
 from .optim import SpikeDetector, lr_at
 
@@ -234,7 +234,6 @@ def train(
 
     t0 = clock()
     status = "completed"
-    best_file = None
     budget_warned = False
 
     def save_last():
@@ -339,7 +338,7 @@ def train(
                     st["bad"] = 0
                 else:
                     st["bad"] += 1
-                best_file = store.save(f"epoch_{st['epoch']:04d}.npz", state_arrays(), state_meta(t0),
+                store.save(f"epoch_{st['epoch']:04d}.npz", state_arrays(), state_meta(t0),
                                        epoch_metric=val_loss)
                 save_last()
 

@@ -18,7 +18,7 @@ from typing import Any
 
 import numpy as np
 
-from aistudio.data.clean import exact_dedupe, near_dedupe, redact
+from aistudio.data.clean import near_dedupe, redact
 from aistudio.data.io import read_records, write_jsonl
 from aistudio.data.schema import Record
 from aistudio.data.split import Splits, check_leakage, stratified_split
@@ -169,7 +169,6 @@ def record_version(path: str | Path, versions_file: str | Path, note: str = "") 
 
 def label_queue(run_dir: str | Path, data_path: str | Path, out_csv: str | Path, n: int = 50) -> dict:
     """Rank examples by how unsure the model is (smallest top-1 minus top-2 probability) for review."""
-    from aistudio.config import RunConfig
     from aistudio.eval.run import predict_probs
     recs = read_records(data_path)
     probs, labels = predict_probs(run_dir, recs)
