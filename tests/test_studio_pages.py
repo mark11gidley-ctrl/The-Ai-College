@@ -159,3 +159,53 @@ def test_sweep_validates_limits_and_runs(tmp_path, monkeypatch):
         assert "trial-000" in page
     finally:
         httpd.shutdown()
+
+
+def _scoreable(root):
+    lines = [json.dumps({"id": str(i), "text": "where is my parcel tracking number" if i % 2 else "I want to return this jacket",
+                         "label": "tracking" if i % 2 else "returns"}) for i in range(60)]
+    (root / "val.jsonl").write_text("\n".join(lines), encoding="utf-8")
+
+
+def test_calibration_page_shows_ece_and_diagram(tmp_path, monkeypatch):
+    root = _project(tmp_path, monkeypatch)
+    _scoreable(root)
+    httpd, base = _start(root)
+    try:
+        status, body, _ = _get(base + "/calibration?run=demo-run&file=val.jsonl")
+        assert status == 200 and "expected calibration error" in body and "reliability diagram" in body
+        assert _get(base + "/calibration?run=demo-run&file=..%2Fx.jsonl")[0] == 400
+        assert _get(base + "/calibration?run=..&file=val.jsonl")[0] == 400
+    finally:
+        httpd.shutdown()
+
+
+def test_drift_reference_then_report(tmp_path, monkeypatch):
+    root = _project(tmp_path, monkeypatch)
+    _scoreable(root)
+    httpd, base = _start(root)
+    try:
+        _, body, _ = _get(base + "/drift?run=demo-run&file=val.jsonl")
+        assert "Save as reference" in body
+        form = {"run": "demo-run", "file": "val.jsonl", "csrf": "tok123"}
+        assert _post(base + "/drift", {**form, "csrf": "bad"}, origin=base)[0] == 403
+        status, body = _post(base + "/drift", form, origin=base)
+        assert status == 200 and "Reference saved" in body
+        assert (root / "runs" / "demo-run" / "monitor_reference.json").exists()
+        _, body, _ = _get(base + "/drift?run=demo-run&file=val.jsonl")
+        assert "label_distribution" in body and "No alerts" in body
+    finally:
+        httpd.shutdown()
+
+
+def test_viewer_cannot_save_reference(tmp_path, monkeypatch):
+    root = _project(tmp_path, monkeypatch)
+    _scoreable(root)
+    (root / ".aistudio" / "roles.json").write_text(json.dumps({"v": "viewer"}), encoding="utf-8")
+    httpd, base = _start(root, user="v")
+    try:
+        status, body = _post(base + "/drift", {"run": "demo-run", "file": "val.jsonl", "csrf": "tok123"}, origin=base)
+        assert status == 400 and "may not train" in body
+        assert not (root / "runs" / "demo-run" / "monitor_reference.json").exists()
+    finally:
+        httpd.shutdown()

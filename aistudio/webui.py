@@ -75,7 +75,7 @@ class App:
         return html.escape(str(x), quote=True)
 
     NAV = [("/", "Dashboard"), ("/runs", "Runs"), ("/train", "Train"), ("/data", "Data"),
-           ("/sweep", "Sweep"), ("/label", "Label"), ("/predict", "Predict"), ("/explain", "Explain"), ("/compare", "Compare"),
+           ("/sweep", "Sweep"), ("/label", "Label"), ("/calibration", "Calibration"), ("/drift", "Drift"), ("/predict", "Predict"), ("/explain", "Explain"), ("/compare", "Compare"),
            ("/toolkit", "Toolkit"), ("/audit", "Audit")]
 
     def page(self, title: str, body: str, active: str = "") -> str:
@@ -421,6 +421,107 @@ class App:
         self.audit.append(self.user, "label", f"ui:{data}", {"id": rid, "label": label})
         return "<div class='note ok'>Label saved.</div>"
 
+
+    # ---- calibration ------------------------------------------------------
+    def _picker(self, action: str, run: str, data: str, button: str, extra: str = "") -> str:
+        files = "".join(f"<option {'selected' if f == data else ''}>{self.esc(f)}</option>" for f in self.data_files())
+        return (f"<form method='get' action='{action}' class='row'>Model {self._run_select(run)} Data "
+                f"<select name='file'>{files}</select>{extra}<button class='btn'>{button}</button></form>")
+
+    def _scored(self, run: str, data: str):
+        """Predictions on a data file. Records whose label the model does not know are skipped and counted."""
+        import numpy as np
+        from aistudio.data import read_records
+        from aistudio.eval.run import predict_probs
+        recs = read_records(self.safe_data(data))
+        probs, labels = predict_probs(self.run_dir(run), recs)
+        known = [i for i, r in enumerate(recs) if r.label in labels]
+        if not known:
+            raise UIError("none of the labels in this file match the model's labels")
+        probs = np.asarray(probs)[known]
+        truth = np.array([labels.index(recs[i].label) for i in known])
+        pred = probs.argmax(1)
+        return probs.max(1), (pred == truth).astype(float), len(recs) - len(known)
+
+    def _reliability_svg(self, rows: list[dict]) -> str:
+        W, H, P = 320, 300, 34
+        pts = [(r["confidence"], r["accuracy"], r["count"]) for r in rows if r["count"]]
+        x = lambda v: P + v * (W - 2 * P)
+        y = lambda v: H - P - v * (H - 2 * P)
+        dots = "".join(f"<circle class='dot' cx='{x(c):.1f}' cy='{y(a):.1f}' r='{3 + min(9, n ** 0.5):.1f}'/>" for c, a, n in pts)
+        line = " ".join(f"{x(c):.1f},{y(a):.1f}" for c, a, _ in pts)
+        return (f"<svg viewBox='0 0 {W} {H}' role='img' aria-label='reliability diagram'>"
+                f"<rect class='frame' x='{P}' y='{P}' width='{W - 2 * P}' height='{H - 2 * P}'/>"
+                f"<line class='diag' x1='{x(0)}' y1='{y(0)}' x2='{x(1)}' y2='{y(1)}'/>"
+                f"<polyline class='ln l0' points='{line}'/>{dots}"
+                f"<text x='{P}' y='{H - 8}' class='cap'>confidence (x) vs accuracy (y); dashed line is perfect calibration</text></svg>")
+
+    def calibration_html(self, run: str = "", data: str = "") -> str:
+        body = ("<p class='mut'>When the model says 80% sure, is it right about 80% of the time? Use a validation file, "
+                "not the test set.</p>" + self._picker("/calibration", run, data, "Check calibration"))
+        if run and data:
+            from aistudio.calibration import ece, reliability_table
+            conf, correct, skipped = self._scored(run, data)
+            rows = reliability_table(conf, correct)
+            e = ece(conf, correct)
+            verdict = "well calibrated" if e < 0.05 else "somewhat off" if e < 0.12 else "poorly calibrated"
+            tr = "".join(f"<tr><td>{self.esc(r['bin'])}</td><td>{r['count']}</td><td>{self.esc(r['confidence'])}</td>"
+                         f"<td>{self.esc(r['accuracy'])}</td></tr>" for r in rows if r["count"])
+            note = f"<p class='mut small'>{skipped} example(s) skipped: label not known to the model.</p>" if skipped else ""
+            warn = "<p class='mut small'>Fewer than 50 examples: treat this as a rough guide.</p>" if len(conf) < 50 else ""
+            body += (f"<div class='stats'><div class='stat'><b>{e:.3f}</b><span>expected calibration error</span></div>"
+                     f"<div class='stat'><b>{correct.mean():.1%}</b><span>accuracy</span></div>"
+                     f"<div class='stat'><b>{conf.mean():.1%}</b><span>mean confidence</span></div>"
+                     f"<div class='stat'><b>{self.esc(verdict)}</b><span>verdict</span></div></div>{note}{warn}"
+                     f"<div class='split'><div class='card'>{self._reliability_svg(rows)}</div>"
+                     f"<div class='card'><table><tr><th>bin</th><th>n</th><th>confidence</th><th>accuracy</th></tr>{tr}</table>"
+                     "<p class='mut small'>To fix a bad score, fit Platt or isotonic scaling from the CLI: <code>aistudio calibration fit</code></p></div></div>")
+        return self.page("Calibration", body, "/calibration")
+
+    # ---- drift ------------------------------------------------------------
+    def drift_html(self, run: str = "", data: str = "", token: str = "", msg: str = "") -> str:
+        body = (f"{msg}<p class='mut'>Compare new inputs with a saved reference profile (confidence, length, label mix). "
+                "Needs at least 30 texts. Alerts stay on this screen; nothing is sent anywhere.</p>"
+                + self._picker("/drift", run, data, "Check drift"))
+        if run and data:
+            from aistudio.data import read_records
+            from aistudio.monitor import drift_report
+            texts = [r.text for r in read_records(self.safe_data(data))]
+            ref = (self.run_dir(run) / "monitor_reference.json").exists()
+            if not ref:
+                body += (f"<form class='card form' method='post' action='/drift'><input type='hidden' name='csrf' value='{self.esc(token)}'>"
+                         f"<input type='hidden' name='run' value='{self.esc(run)}'><input type='hidden' name='file' value='{self.esc(data)}'>"
+                         "<p>This run has no reference profile yet. Save this file as the reference (use data the model was built for, "
+                         "not the new data you want to check).</p><button class='btn'>Save as reference</button></form>")
+            else:
+                rep = drift_report(self.run_dir(run), texts)
+                if rep["status"] != "ok":
+                    body += f"<div class='note'>{self.esc(rep['note'])}</div>"
+                else:
+                    rows = "".join(
+                        f"<tr><td>{self.esc(k)}</td><td>{self.esc(v['psi'])}</td><td>{self.esc(v.get('ks', ''))}</td>"
+                        f"<td><span class='pill {'badp' if v['verdict'] == 'significant' else 'okp'}'>{self.esc(v['verdict'])}</span></td></tr>"
+                        for k, v in rep["checks"].items())
+                    al = "".join(f"<li>{self.esc(a)}</li>" for a in rep["alerts"]) or "<li class='ok'>No alerts.</li>"
+                    body += (f"<div class='card'><table><tr><th>signal</th><th>PSI</th><th>KS</th><th>verdict</th></tr>{rows}</table></div>"
+                             f"<div class='card'><h3>Alerts</h3><ul>{al}</ul>"
+                             "<p class='mut small'>PSI under 0.1 is stable, 0.1 to 0.25 is a moderate shift, above 0.25 is significant.</p></div>")
+        return self.page("Drift monitor", body, "/drift")
+
+    def save_reference(self, run: str, data: str) -> str:
+        try:
+            require("train", user=self.user, roles_file=self.roles, audit=self.audit, target=f"ui:reference:{run}")
+        except PermissionDenied as exc:
+            raise UIError(str(exc)) from exc
+        from aistudio.data import read_records
+        from aistudio.monitor import build_reference
+        try:
+            build_reference(self.run_dir(run), [r.text for r in read_records(self.safe_data(data))])
+        except ValueError as exc:
+            raise UIError(str(exc)) from exc
+        self.audit.append(self.user, "monitor.reference", f"ui:{run}", {"file": data})
+        return "<div class='note ok'>Reference saved.</div>"
+
     # ---- predict / explain / compare / toolkit / audit ---------------------
     def _run_select(self, selected: str = "", name: str = "run") -> str:
         return f"<select name='{name}'>" + "".join(
@@ -575,7 +676,7 @@ th{color:var(--mut);font-weight:600}
 .track i.good{background:var(--ok)} .track i.bad{background:var(--bad)}
 .bv{text-align:right;color:var(--mut)}
 svg{width:100%;height:auto} .ax{stroke:var(--line)} .cap{fill:var(--mut);font-size:11px}
-.ln{fill:none;stroke-width:2.2} .l0{stroke:var(--a)} .l1{stroke:var(--b)}
+.ln{fill:none;stroke-width:2.2} .dot{fill:var(--b);opacity:.85} .diag{stroke:var(--mut);stroke-dasharray:4 4} .frame{fill:none;stroke:var(--line)} .l0{stroke:var(--a)} .l1{stroke:var(--b)}
 .legend{display:flex;gap:14px;font-size:12px;color:var(--mut);margin-bottom:8px}
 .lg::before{content:'';display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;background:var(--a)} .lg.l1::before{background:var(--b)}
 .note{padding:11px 14px;border-radius:10px;background:var(--p2);border:1px solid var(--line);margin-bottom:12px}
@@ -624,6 +725,10 @@ def make_handler(app: App):
                     return self._send(200, app.train_form(app.token))
                 if path == "/sweep":
                     return self._send(200, app.sweep_form(app.token))
+                if path == "/calibration":
+                    return self._send(200, app.calibration_html(q.get("run", ""), q.get("file", "")))
+                if path == "/drift":
+                    return self._send(200, app.drift_html(q.get("run", ""), q.get("file", ""), app.token))
                 if path == "/label":
                     return self._send(200, app.label_page(app.token, q.get("run", ""), q.get("file", ""),
                                                           q.get("method", "entropy")))
@@ -647,7 +752,7 @@ def make_handler(app: App):
 
         def do_POST(self):
             path = urllib.parse.urlparse(self.path).path
-            if path not in ("/predict", "/explain", "/train", "/sweep", "/label"):
+            if path not in ("/predict", "/explain", "/train", "/sweep", "/label", "/drift"):
                 return self._send(404, app.page("Not found", "<p>No such action.</p>"))
             if not self._same_origin():
                 return self._send(403, app.page("Refused", "<p>Cross-origin request refused.</p>"))
@@ -661,6 +766,9 @@ def make_handler(app: App):
                     return self._send(200, app.predict_form(app.token, app.predict(g("run"), g("text")), g("run")))
                 if path == "/explain":
                     return self._send(200, app.explain_form(app.token, app.explain(g("run"), g("text")), g("run")))
+                if path == "/drift":
+                    note = app.save_reference(g("run"), g("file"))
+                    return self._send(200, app.drift_html(g("run"), g("file"), app.token, note))
                 if path == "/sweep":
                     note = app.start_sweep(g("preset"), g("data"), g("run"), g("lrs"), g("ngrams"), g("epochs"))
                     return self._send(200, app.sweep_form(app.token, note))
@@ -672,7 +780,8 @@ def make_handler(app: App):
             except (UIError, FileNotFoundError, KeyError, ValueError) as exc:
                 msg = f"<div class='note'>{app.esc(exc)}</div>"
                 form_fn = {"/predict": app.predict_form, "/explain": app.explain_form, "/sweep": app.sweep_form,
-                           "/label": lambda t, m: app.label_page(t, msg=m)}.get(path, app.train_form)
+                           "/label": lambda t, m: app.label_page(t, msg=m),
+                           "/drift": lambda t, m: app.drift_html(token=t, msg=m)}.get(path, app.train_form)
                 return self._send(400, form_fn(app.token, msg))
 
         def log_message(self, *args):  # keep the terminal quiet; the audit trail is the record

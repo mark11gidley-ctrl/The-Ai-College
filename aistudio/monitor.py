@@ -132,6 +132,10 @@ def drift_report(run_dir: str | Path, texts: list[str]) -> dict:
         return {"n": n, "status": "insufficient", "min_sample": MIN_SAMPLE, "alerts": [],
                 "note": f"need at least {MIN_SAMPLE} new texts for a drift verdict"}
     s = _signals(texts, run_dir)
+    # The saved reference is rounded to 6 places, so round the live values the same way. Without this a
+    # near-certain model (0.9999997 live vs 1.0 stored) shows a false shift on identical data.
+    s["confidence"] = np.round(np.asarray(s["confidence"], dtype=float), 6)
+    s["length"] = np.round(np.asarray(s["length"], dtype=float), 6)
     ref_conf = np.asarray(ref["confidence"], dtype=float)
     ref_len = np.asarray(ref["length"], dtype=float)
     p_conf = psi(ref_conf, s["confidence"])

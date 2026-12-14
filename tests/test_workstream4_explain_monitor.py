@@ -182,3 +182,23 @@ def test_cli_explain_and_monitor_round_trip(run, tmp_path, monkeypatch, capsys):
     assert json.loads(capsys.readouterr().out)["status"] == "ok"
     assert main(["explain", "errors", str(run_dir), str(data), "-o", str(tmp_path / "e.jsonl")]) == 0
     assert (tmp_path / "e.jsonl").exists()
+
+
+def test_identical_data_against_its_own_reference_raises_no_alert(tmp_path, monkeypatch):
+    """Regression: the reference is rounded to 6 places, so unrounded live values made identical data
+    look shifted (KS 0.5) for near-certain models."""
+    from aistudio.config import default_config
+    from aistudio.data import stratified_split
+    from aistudio.monitor import build_reference, drift_report
+    from aistudio.train import train
+    from tests.test_train import toy_records
+    monkeypatch.setenv("AISTUDIO_CACHE", str(tmp_path / "cache"))
+    splits = stratified_split(toy_records(20), val=0.2, test=0.2, seed=0)
+    cfg = default_config(name="d", train=dict(epochs=6, batch_size=4, lr=0.5, n_features=2**11, seed=1))
+    run = tmp_path / "run"
+    train(cfg, splits, run, data_hash="d", resume=False)
+    texts = [r.text for r in toy_records(20)]
+    build_reference(run, texts)
+    rep = drift_report(run, texts)
+    assert rep["alerts"] == []
+    assert rep["checks"]["confidence"]["ks"] == 0.0

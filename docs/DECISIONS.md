@@ -172,3 +172,10 @@ These are the defaults the owner asked to take. Each can be changed by a later d
 - Sweep page: grid over learning rates and n-gram sizes, up to 12 trials, 1 to 30 epochs each, two workers. Needs the `train` role, CSRF and same-origin. One job at a time. Results go to `runs/sweep-<name>/sweep.json`; each trial is a run under that folder. Trial runs are nested, so they do not appear in the Runs list.
 - Labeling queue: ranks unlabeled examples by entropy, margin or least confidence and saves human labels to `labeled/<file>.labeled.jsonl`. The source file is never edited. A label must be one of the run's labels, and an example can be labeled once. Needs the `train` role and is audited.
 - Tests: 9 in `tests/test_studio_pages.py`. Suite: 522 passed.
+
+## Studio: calibration and drift pages, plus a drift bug fix
+
+- Calibration page: reliability diagram, expected calibration error, accuracy, mean confidence, and a plain verdict (under 0.05 well calibrated, under 0.12 somewhat off). Read only. Warns under 50 examples and counts skipped examples whose label the model does not know. Fixing a bad score (Platt or isotonic) stays in the CLI.
+- Drift page: shows PSI and KS for confidence and input length, and PSI for label mix, with alerts shown on screen only. Saving a reference profile needs the `train` role, CSRF and same-origin, and is audited.
+- **Bug fixed in `aistudio/monitor.py`:** the saved reference rounds values to 6 decimals but live values were not rounded. For a near-certain model, identical data scored KS 0.5 and raised a false confidence alert. Live values are now rounded the same way. Regression test added. Drift reports produced before this fix could contain that false alert.
+- Tests: 3 new page tests, 1 regression test. Suite: 526 passed.
