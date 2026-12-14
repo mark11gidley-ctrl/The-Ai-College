@@ -30,6 +30,7 @@ from aistudio.registry import Registry, read_safetensors
 from aistudio.train.model import LogReg, featurize, softmax
 
 MAX_BODY = 64 * 1024
+DRAIN_CAP = 1024 * 1024
 
 
 def _is_loopback(host: str) -> bool:
@@ -298,6 +299,16 @@ class Server:
                     return self._send(429, {"error": "rate limit exceeded for this key"})
                 length = int(self.headers.get("Content-Length", 0))
                 if length > MAX_BODY:
+                    # Read (and drop) the body before answering, up to a cap, so the client sees the 413
+                    # instead of a connection reset; beyond the cap, close the connection after answering.
+                    left = min(length, DRAIN_CAP)
+                    while left > 0:
+                        chunk = self.rfile.read(min(left, 65536))
+                        if not chunk:
+                            break
+                        left -= len(chunk)
+                    if length > DRAIN_CAP:
+                        self.close_connection = True
                     return self._send(413, {"error": "body too large"})
                 self._body_read = True
                 try:
