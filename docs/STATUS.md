@@ -117,6 +117,17 @@ Needs the owner: Ollama on your PC with a small model pulled, and a test set wri
 
 Needs the owner: a certificate your teammates trust, and a firewall rule for the port.
 
+## Phase 5, part 2: Studio team mode
+
+- `aistudio ui --accounts`: everyone signs in with a local account and acts with its role. Listening on
+  the network needs team mode and HTTPS.
+- Roles come from the account unless `.aistudio/roles.json` names the person; a disabled account has none.
+- Per-session form tokens, HttpOnly SameSite=Strict cookie (Secure over HTTPS), sign-in lockout, one
+  failure message, sign-in events in the audit log.
+- `docs/team-mode.md`.
+
+Needs the owner: accounts for your teammates, a certificate they trust, and a firewall rule for the port.
+
 ## Later phases
 
 Tracked in the roadmap document and in each phase's pull request. This file is updated as each lands.
