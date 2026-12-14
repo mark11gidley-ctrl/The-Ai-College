@@ -145,7 +145,7 @@ def _root_with_files(tmp_path):
     root = tmp_path / "data"
     root.mkdir()
     old = base64.b64decode(generate_key())
-    (root / "a.jsonl").write_text("alpha\n")
+    (root / "a.jsonl").write_bytes(b"alpha\n")
     encrypt_file(root / "a.jsonl", old)
     (root / "a.jsonl").unlink()
     sub = root / "runs"

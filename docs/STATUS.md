@@ -27,6 +27,12 @@ Done in code:
   variables), so the `types-and-lint` job can pass.
 - Secret scan: run with no arguments it used to scan zero files, so CI's scan checked nothing. It now
   scans every tracked file. One fake key in a test is marked as a fixture.
+- First full CI run fixed: a race in the SSH job status check (a finished job could read as failed),
+  image-folder and backup paths that broke on Windows (backslashes in names), and Unix line endings
+  for shell scripts on Windows checkouts. Tests that rely on POSIX signals or a POSIX fake SSH host are
+  skipped on Windows, with the reason in the test.
+- Known limit on Windows: cancelling a local training job stops it without a final checkpoint, because
+  Windows cannot deliver a catchable SIGTERM. Work since the last periodic checkpoint is lost.
 - This status file brought up to date.
 
 Needs the owner's PC (cannot be done from a cloud sandbox):

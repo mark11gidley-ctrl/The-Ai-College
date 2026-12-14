@@ -187,7 +187,8 @@ class SshBackend(JobBackend):
         body = json.dumps({"spec": spec, "cmd": argv, "submitted": time.time()}, indent=2)
         # Only the job itself runs in the background, with all its output detached, so the ssh call returns.
         cmd = (f"mkdir -p {shlex.quote(d)} && cd {shlex.quote(d)} && printf %s {shlex.quote(body)} > job.json && "
-               f"( ( {shlex.join(argv)} ; echo $? > exit_code ) > stdout.log 2>&1 & echo $! > pid ) "
+               f"( ( {shlex.join(argv)} ; echo $? > exit_code.tmp ; mv exit_code.tmp exit_code ) "
+               f"> stdout.log 2>&1 & echo $! > pid ) "
                f"</dev/null >/dev/null 2>&1")
         rc, out = self._sh(cmd)
         if rc != 0:
@@ -205,7 +206,11 @@ class SshBackend(JobBackend):
         probe = (f"cd {d} 2>/dev/null || {{ echo MISSING; exit 0; }}; "
                  "if [ -f exit_code ]; then echo \"EXIT $(cat exit_code)\"; "
                  "elif [ ! -f pid ]; then echo RUNNING; "  # submitted, not yet started
-                 "elif kill -0 $(cat pid) 2>/dev/null; then echo RUNNING; else echo \"EXIT 1\"; fi")
+                 "elif kill -0 $(cat pid) 2>/dev/null; then echo RUNNING; "
+                 # The job may have finished between the two checks above: look for its exit code again
+                 # before calling it failed. The code is written to a temp file and renamed, so a reader
+                 # never sees a half-written file.
+                 "elif [ -f exit_code ]; then echo \"EXIT $(cat exit_code)\"; else echo \"EXIT 1\"; fi")
         rc, out = self._sh(probe)
         lines = out.strip().splitlines()
         state = lines[-1] if lines else "MISSING"

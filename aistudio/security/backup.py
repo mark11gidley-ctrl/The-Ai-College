@@ -19,6 +19,16 @@ class BackupError(RuntimeError):
     pass
 
 
+def _arcname(f: Path) -> str:
+    """The member name for a file: its path without the drive or leading slash, using "/".
+
+    tarfile writes "/" on every platform, so the manifest must too, or a backup made on
+    Windows could not be verified.
+    """
+    parts = f.parts[1:] if f.anchor else f.parts
+    return "/".join(parts)
+
+
 def create(sources: list[str | Path], out: str | Path, key: bytes) -> dict:
     members: dict[str, str] = {}
     buf = io.BytesIO()
@@ -29,7 +39,7 @@ def create(sources: list[str | Path], out: str | Path, key: bytes) -> dict:
                 continue
             files = [s] if s.is_file() else sorted(p for p in s.rglob("*") if p.is_file())
             for f in files:
-                arc = str(f).lstrip("/")
+                arc = _arcname(f)
                 members[arc] = hashlib.sha256(f.read_bytes()).hexdigest()
                 tar.add(f, arcname=arc, recursive=False)
         manifest = json.dumps({"members": members}, indent=2).encode()
@@ -67,7 +77,7 @@ def restore(archive: str | Path, key: bytes, dest: str | Path) -> dict:
             if member.name == MANIFEST:
                 continue
             target = (d / member.name).resolve()
-            if not str(target).startswith(str(d) + "/") and target != d:
+            if not target.is_relative_to(d) or target == d:
                 raise BackupError(f"refusing to restore outside the destination: {member.name}")
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(tar.extractfile(member).read())

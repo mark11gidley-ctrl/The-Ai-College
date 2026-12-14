@@ -1,0 +1,5 @@
+# Shell scripts must keep Unix line endings, or bash on a Windows checkout reads a stray \r.
+*.sh text eol=lf
+ai-hub text eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf

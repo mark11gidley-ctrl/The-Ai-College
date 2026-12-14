@@ -51,6 +51,7 @@ def test_local_job_runs_to_completion_and_fetch_returns_run(tmp_path):
     assert json.loads((run / "result.json").read_text())["status"] == "completed"
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="SIGTERM cannot be caught on Windows, so cancel there stops the run without a final checkpoint")
 def test_cancel_sends_sigterm_so_the_run_checkpoints_and_pauses(tmp_path):
     cfg, data = _inputs(tmp_path)
     from aistudio.security.classify import write_meta

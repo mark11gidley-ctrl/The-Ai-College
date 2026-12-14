@@ -64,7 +64,7 @@ def test_hub_server_serves_only_the_page_on_loopback():
 
 def test_installer_and_launcher_have_valid_shell_syntax():
     for script in ("install.sh", "ai-hub"):
-        subprocess.run(["bash", "-n", str(ROOT / script)], check=True)
+        subprocess.run(["bash", "-n", script], check=True, cwd=ROOT)
 
 
 def test_hub_check_command_exit_code(capsys):
