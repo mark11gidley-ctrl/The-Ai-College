@@ -41,6 +41,15 @@ Built-in presets: `support-triage`, `sentiment`, `intake-router`, `tutor-topic`,
 `create` checks the data first and stops before training if the check fails. It never promotes a model.
 See `docs/how-to-build-a-good-specialist.md` for the full workflow.
 
+## The guided flow (no command line)
+
+    python3 -m aistudio desktop        # the Studio in its own window (pywebview), or your browser
+
+**Start here** walks through one project: add examples (email export, CSV, pasted text or a zip of
+labelled folders), check them, label one at a time, train and test against simple baselines, then try
+the model, download it, make it live and start the local API. See `docs/getting-started.md`.
+For the window, install the extra: `python3 -m pip install -e ".[desktop]"`.
+
 ## Your own data
 
     python3 -m aistudio project init my-mail --labels bills,work,personal

@@ -66,6 +66,30 @@ Needs the owner:
 3. Run `aistudio project experiment` and read the report. If the model does not beat the baselines,
    that is the answer for now: label more, or choose a clearer task.
 
+## Phase 2: first working version
+
+Done in code:
+- **Start here** in the Studio (`/start`): one path from a new project to a model in use. Upload an
+  `.mbox`, CSV/TSV, text file or a zip of labelled folders (25 MB limit, zip contents checked), or paste
+  examples; check counts and warnings; label one example at a time with buttons; train and test in the
+  background; then try the model, download it as a bundle, make it live, start or stop the local API,
+  and create an API key. Each action checks roles and is written to the audit log.
+- A model is only made live if it does at least as well as naive Bayes and better than guessing the
+  most common label on the locked test set.
+- `aistudio desktop`: the Studio in its own window through pywebview (optional `desktop` extra), falling
+  back to the browser. The packaged exe opens the window when pywebview is bundled.
+- `release` workflow (manual): runs the tests, builds the exe with the window, smoke-tests it and puts
+  it on a **draft** GitHub release with notes from the changelog. Nothing is public until the owner
+  presses Publish.
+- `docs/getting-started.md` for new users and `docs/friend-test.md` for watching someone use it.
+
+Needs the owner:
+1. Run the `release` workflow with version `1.0.0` when Phases 0 to 2 are merged, try the exe on your
+   PC, then publish the draft release if it works. Publishing is public and is your call.
+2. Run the friend test with one or two people and file what they trip on.
+3. The native window has not been opened on a real Windows desktop yet; only its code and a fake
+   window are tested here.
+
 ## Later phases
 
 Tracked in the roadmap document and in each phase's pull request. This file is updated as each lands.
