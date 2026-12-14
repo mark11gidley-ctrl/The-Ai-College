@@ -133,6 +133,20 @@ A pack is JSON with a SHA-256 checksum for each file. Validation rejects unknown
 values and executable content. `install` copies files and never runs them, and it refuses to overwrite
 an existing folder.
 
+## Sharing presets and plugins
+
+    python3 -m aistudio presets export my-preset -o my-preset.preset.json
+    python3 -m aistudio presets install their-preset.preset.json
+    python3 -m aistudio plugin new ./tidy --name tidy
+    python3 -m aistudio plugin install ./tidy
+    python3 -m aistudio plugin trust tidy
+    python3 -m aistudio plugin run tidy --input raw.jsonl --output tidy.jsonl
+
+A shared preset carries a checksum and is fully validated before it's installed. Plugins never run when
+installed. A plugin runs only after an admin trusts it, and any change to its files takes that trust
+away. It runs in its own Python process with no API keys, an empty working folder and a time limit.
+That isn't a sandbox, so read a plugin's code before you trust it. See `docs/sharing.md`.
+
 ## Scripting, exit codes and roles
 
 Every command takes `--json`. The output is one object: `{"exit_code", "ok", "output", "error"}`.

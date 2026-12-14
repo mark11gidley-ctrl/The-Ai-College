@@ -8,6 +8,7 @@
 - Phase 4, part 1: `aistudio chat` (build-data, check-data, plan, models, ask, test, modelfile, ollama-create); chat eval harness with checkable answers and a fixed-rubric judge; local-only Ollama client; Chat page in the Studio; `docs/chat-specialists.md`.
 - Phase 5, part 1: `aistudio serve` can serve a team on the same network, only with HTTPS (`--tls-cert`, `--tls-key`) and API keys; any other non-loopback bind is refused.
 - Phase 5, part 2: Studio team mode (`aistudio ui --accounts`): sign-in with local accounts, account roles, per-session form tokens; network listening only with team mode and HTTPS.
+- Phase 5, part 3: shareable presets (`presets export`, `presets install`); plugins that run once trusted (`plugin new`, `trust`, `untrust`, `run`), in their own process with no secrets and a time limit.
 
 ## 0.1.0 (unreleased)
 
