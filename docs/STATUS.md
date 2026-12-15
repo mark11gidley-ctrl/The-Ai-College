@@ -261,6 +261,17 @@ Not done here, because each needs an account, money or other people: cloud train
 cloud backend waits for a provider and budget), app-store apps, a hosted public endpoint with developer
 sign-up, and a hosted community site with accounts and moderation.
 
+## The router (after the roadmap)
+
+- `aistudio router`: a team of specialists behind one entry point. A specialist is picked by confidence or
+  by a trained gate; unsure questions go to a bigger Ollama model; chat specialists are routed by the gate.
+- `router eval --sweep`: the team's score and fallback share at each threshold, plus the big model alone
+  and the specialists alone (step 7 of the small-versus-big experiment).
+- Router page in the Studio; `docs/router.md`.
+
+Not done here: a hosted fallback model (it would need the hosted teacher's budget and data checks) and a
+router endpoint in `aistudio serve`.
+
 ## Later phases
 
 Tracked in the roadmap document and in each phase's pull request. This file is updated as each lands.

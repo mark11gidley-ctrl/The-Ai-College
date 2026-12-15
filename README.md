@@ -229,6 +229,17 @@ retention. See `docs/teams.md`.
 Run the Studio for a team on your own network, with sign-in, HTTPS, a service file and nightly encrypted
 backups. See `docs/onsite.md`.
 
+## The router
+
+    python3 -m aistudio router add banking --run runs/banking
+    python3 -m aistudio router fallback --ollama qwen2.5:14b
+    python3 -m aistudio router ask "my card hasn't arrived"
+    python3 -m aistudio router eval test.jsonl --sweep
+
+One front door for a team of specialists: each question goes to the specialist that fits it, and questions
+no specialist is sure about go to a bigger model in Ollama. `router eval --sweep` shows the score and the
+share sent to the big model at each confidence threshold. See `docs/router.md`.
+
 ## Public API and apps
 
     python3 -m aistudio serve support-triage

@@ -534,6 +534,8 @@ def build_parser() -> argparse.ArgumentParser:
     add_desktop_command(sub)
     from aistudio.chat.cli import add_chat_commands
     add_chat_commands(sub)
+    from aistudio.router.cli import add_router_commands
+    add_router_commands(sub)
     sub.add_parser("doctor", help="check hardware, libraries, and disk").set_defaults(fn=cmd_doctor)
     return p
 

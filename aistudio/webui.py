@@ -131,7 +131,7 @@ class App:
         return html.escape(str(x), quote=True)
 
     NAV = [("/start", "Start here"), ("/", "Dashboard"), ("/runs", "Runs"), ("/train", "Train"), ("/data", "Data"),
-           ("/sweep", "Sweep"), ("/label", "Label"), ("/calibration", "Calibration"), ("/drift", "Drift"), ("/predict", "Predict"), ("/explain", "Explain"), ("/compare", "Compare"), ("/chat", "Chat"), ("/learn", "Learn"), ("/library", "Library"),
+           ("/sweep", "Sweep"), ("/label", "Label"), ("/calibration", "Calibration"), ("/drift", "Drift"), ("/predict", "Predict"), ("/explain", "Explain"), ("/compare", "Compare"), ("/chat", "Chat"), ("/learn", "Learn"), ("/library", "Library"), ("/route", "Router"),
            ("/toolkit", "Toolkit"), ("/audit", "Audit")]
 
     def page(self, title: str, body: str, active: str = "") -> str:
@@ -848,6 +848,9 @@ def make_handler(app: App):
                     from aistudio.college.page import learn_page
                     return self._send(200, learn_page(app, app.token, lesson=q.get("lesson", ""),
                                                       run=q.get("run", ""), data=q.get("data", "")))
+                if path == "/route":
+                    from aistudio.router.page import router_page
+                    return self._send(200, router_page(app, app.token))
                 if path == "/library":
                     from aistudio.library.page import library_page
                     return self._send(200, library_page(app, app.token, query=q.get("q", "")))
@@ -929,6 +932,8 @@ def make_handler(app: App):
         def _learn_post(self, path: str):
             if path.startswith("/library/"):
                 from aistudio.library.page import LibraryPageError as PageError, handle_post
+            elif path == "/route":
+                from aistudio.router.page import RouterPageError as PageError, handle_post
             else:
                 from aistudio.college.page import LearnPageError as PageError, handle_post
             if not self._same_origin():
@@ -946,7 +951,7 @@ def make_handler(app: App):
 
         def _post(self):
             path = urllib.parse.urlparse(self.path).path
-            if path in ("/learn/done", "/learn/check", "/library/install", "/library/rate"):
+            if path in ("/learn/done", "/learn/check", "/library/install", "/library/rate", "/route"):
                 return self._learn_post(path)
             if path.startswith("/start/"):
                 return self._guided_post(path)
