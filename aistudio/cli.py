@@ -500,6 +500,8 @@ def build_parser() -> argparse.ArgumentParser:
     add_eval_safety_commands(sub)
     from aistudio.college.cli import add_learn_commands
     add_learn_commands(sub)
+    from aistudio.library.cli import add_library_commands
+    add_library_commands(sub)
     from aistudio.families_cli import add_family_commands
     add_family_commands(sub)
     from aistudio.experiments_cli import add_experiment_commands

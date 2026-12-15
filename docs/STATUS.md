@@ -148,6 +148,17 @@ Not done: a place to publish and browse shared files (that's the Phase 7 library
 
 Not done: video, a public course site or real certificates; those need hosting and an accrediting body.
 
+## Phase 7: the specialist library
+
+- `aistudio library`: `.aicspec` files with the model, its model card and a test set; every listed
+  score is measured on this computer; unknown licences and personal details are refused.
+- A library folder with publish, install, rate, report, admin takedown with a block list, and remix
+  that records where a specialist came from.
+- Library page in the Studio; `docs/library.md`.
+
+Not done: a hosted marketplace (a website, accounts for publishers, moderators, payments). That needs a
+server, a budget and people to run it. `library export-index` writes the listing such a site would show.
+
 ## Later phases
 
 Tracked in the roadmap document and in each phase's pull request. This file is updated as each lands.

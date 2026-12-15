@@ -113,7 +113,7 @@ class App:
         return html.escape(str(x), quote=True)
 
     NAV = [("/start", "Start here"), ("/", "Dashboard"), ("/runs", "Runs"), ("/train", "Train"), ("/data", "Data"),
-           ("/sweep", "Sweep"), ("/label", "Label"), ("/calibration", "Calibration"), ("/drift", "Drift"), ("/predict", "Predict"), ("/explain", "Explain"), ("/compare", "Compare"), ("/chat", "Chat"), ("/learn", "Learn"),
+           ("/sweep", "Sweep"), ("/label", "Label"), ("/calibration", "Calibration"), ("/drift", "Drift"), ("/predict", "Predict"), ("/explain", "Explain"), ("/compare", "Compare"), ("/chat", "Chat"), ("/learn", "Learn"), ("/library", "Library"),
            ("/toolkit", "Toolkit"), ("/audit", "Audit")]
 
     def page(self, title: str, body: str, active: str = "") -> str:
@@ -813,6 +813,9 @@ def make_handler(app: App):
                     from aistudio.college.page import learn_page
                     return self._send(200, learn_page(app, app.token, lesson=q.get("lesson", ""),
                                                       run=q.get("run", ""), data=q.get("data", "")))
+                if path == "/library":
+                    from aistudio.library.page import library_page
+                    return self._send(200, library_page(app, app.token, query=q.get("q", "")))
                 if path == "/learn/class":
                     from aistudio.college.page import LearnPageError, class_page
                     try:
@@ -883,7 +886,10 @@ def make_handler(app: App):
                 return self._send(400, app.page("Error", f"<p>{app.esc(exc)}</p>"))
 
         def _learn_post(self, path: str):
-            from aistudio.college.page import LearnPageError, handle_post
+            if path.startswith("/library/"):
+                from aistudio.library.page import LibraryPageError as PageError, handle_post
+            else:
+                from aistudio.college.page import LearnPageError as PageError, handle_post
             if not self._same_origin():
                 return self._send(403, app.page("Refused", "<p>Cross-origin request refused.</p>"))
             form = self._read_form(4000)
@@ -894,12 +900,12 @@ def make_handler(app: App):
                 return self._send(403, app.page("Refused", "<p>Missing or wrong form token. Reload the page.</p>"))
             try:
                 return self._send(200, handle_post(app, path, form))
-            except (LearnPageError, UIError) as exc:
+            except (PageError, UIError) as exc:
                 return self._send(400, app.page("Error", f"<p>{app.esc(exc)}</p>"))
 
         def _post(self):
             path = urllib.parse.urlparse(self.path).path
-            if path in ("/learn/done", "/learn/check"):
+            if path in ("/learn/done", "/learn/check", "/library/install", "/library/rate"):
                 return self._learn_post(path)
             if path.startswith("/start/"):
                 return self._guided_post(path)
