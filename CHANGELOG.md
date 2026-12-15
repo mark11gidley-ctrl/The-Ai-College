@@ -13,6 +13,7 @@
 - Phase 7: the specialist library: `aistudio library` (pack `.aicspec` files with a test set, verify by scoring it here, licence and privacy checks, publish, install, rate, report, takedown with a block list, remix with lineage, export a listing for a website); Library page in the Studio; `docs/library.md`.
 - Phase 8, part 1: teacher-student training: `aistudio distill label` and `check-teacher`, with the Ollama app or a budget-capped hosted provider as teacher; votes and agreement; teacher labels marked as such; `docs/teacher-student.md`.
 - Phase 8, part 2: picture and sound specialists: `aistudio image train|predict` and `aistudio sound train|predict` on a folder per label, with fixed numpy features, a held-back score against a baseline, and the usual classification and role checks; `docs/media.md`.
+- Phase 8, part 3: agent specialists: `aistudio agent check|ask|safety`, a toolbox file of built-in tools with typed arguments, writes only after a yes each time, tool results fenced as data, and a safety suite (planted instructions, out-of-scope requests, made-up tools, refused writes, your own cases); `docs/agents.md`.
 
 ## 0.1.0 (unreleased)
 
