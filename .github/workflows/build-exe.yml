@@ -1,4 +1,5 @@
-# Builds ai-hub.exe on a Windows runner and uploads it as a downloadable artifact.
+# Builds ai-hub.exe and the one-click installer (TheAiCollege-Setup-<version>.exe) on Windows runners,
+# tests the installer by installing, using, upgrading and uninstalling it, and uploads both as artifacts.
 # Manual trigger only: Actions tab > build-exe > Run workflow.
 name: build-exe
 on:
@@ -40,3 +41,123 @@ jobs:
           path: |
             dist/ai-hub.exe
             dist/ai-hub.exe.sha256
+
+  windows-installer:
+    # The one-click installer, TheAiCollege-Setup-<version>.exe: its own private Python, the app, the
+    # desktop window, Start menu entries. Then it is really installed on this runner, used, upgraded
+    # and uninstalled. PyTorch is installed through the installer's own option (the CPU build here,
+    # because GitHub's runners have no graphics card). Ollama is not tested: its option opens Ollama's
+    # own interactive installer.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install build tools
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip pillow
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+      - name: Build the installer
+        run: python scripts/build_installer.py
+      - name: Install silently with the PATH and PyTorch options
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem dist\TheAiCollege-Setup-*.exe | Select-Object -First 1).FullName
+          $p = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=addtopath,pytorch', "/LOG=$PWD\install.log" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "setup failed with exit code $($p.ExitCode)" }
+      - name: Check the installed app
+        shell: pwsh
+        run: |
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\The Ai College'
+          $menu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\The Ai College'
+          foreach ($f in @("$app\python\python.exe", "$app\python\pythonw.exe", "$app\bin\aistudio.cmd", "$app\docs\getting-started.md",
+                           "$menu\The Ai College.lnk", "$menu\Add PyTorch.lnk", "$menu\The Ai College command prompt.lnk",
+                           (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'The Ai College'))) {
+            if (-not (Test-Path -LiteralPath $f)) { throw "missing after install: $f" }
+          }
+          $userPath = (Get-ItemProperty HKCU:\Environment).Path
+          if ($userPath -notlike "*$app\bin*") { throw "bin folder was not added to PATH: $userPath" }
+
+          $data = Join-Path $env:RUNNER_TEMP 'aic-data'
+          New-Item -ItemType Directory -Force -Path $data | Out-Null
+          Set-Location $data
+          & "$app\bin\ai-hub.cmd" --check
+          if ($LASTEXITCODE -ne 0) { throw "hub setup check failed" }
+          $status = & "$app\bin\aistudio.cmd" setup status | Out-String
+          Write-Host $status
+          if ($status -notmatch 'PyTorch: \d') { throw "PyTorch was not installed by the installer" }
+          if ($status -notmatch 'Desktop window: available') { throw "desktop window is not available" }
+          & "$app\bin\aistudio.cmd" family device --family tinyformer
+          if ($LASTEXITCODE -ne 0) { throw "PyTorch family device check failed" }
+          & "$app\bin\aistudio.cmd" presets list
+          if ($LASTEXITCODE -ne 0) { throw "presets list failed" }
+
+          # The private Python must ignore the runner's own Python settings and packages.
+          $env:PYTHONPATH = 'C:\nowhere'
+          $where = & "$app\python\python.exe" -c "import sys, aistudio; print(aistudio.__file__); print(sys.path)" | Out-String
+          Write-Host $where
+          if ($where -notlike "*$app*") { throw "aistudio did not load from the install folder" }
+          Remove-Item Env:PYTHONPATH
+
+          # What the Start menu shortcut runs (no console): output goes to the data folder's log.
+          $w = Start-Process "$app\python\pythonw.exe" -ArgumentList '-m', 'aistudio.winapp', '--data', $data, 'hub', '--check' -Wait -PassThru
+          if ($w.ExitCode -ne 0) { throw "windowed launcher failed with $($w.ExitCode)" }
+          $log = Get-Content (Join-Path $data '.aistudio\app.log') -Raw
+          Write-Host $log
+          if ($log -notmatch 'OK') { throw "windowed launcher wrote no setup check" }
+
+          # The Studio answers on localhost.
+          $ui = Start-Process "$app\python\python.exe" -ArgumentList '-m', 'aistudio', 'ui', '--port', '8799' -WorkingDirectory $data -PassThru
+          try {
+            $ok = $false
+            foreach ($i in 1..30) {
+              Start-Sleep -Seconds 1
+              try { $r = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8799/start; if ($r.StatusCode -eq 200) { $ok = $true; break } } catch { }
+            }
+            if (-not $ok) { throw "the Studio did not answer on /start" }
+          } finally { Stop-Process -Id $ui.Id -Force }
+      - name: Upgrade over the top (PyTorch must stay)
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem dist\TheAiCollege-Setup-*.exe | Select-Object -First 1).FullName
+          $p = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=addtopath', "/LOG=$PWD\upgrade.log" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "upgrade failed with exit code $($p.ExitCode)" }
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\The Ai College'
+          $status = & "$app\bin\aistudio.cmd" setup status | Out-String
+          Write-Host $status
+          if ($status -notmatch 'PyTorch: \d') { throw "the upgrade removed PyTorch" }
+      - name: Uninstall (projects folder must stay)
+        shell: pwsh
+        run: |
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\The Ai College'
+          Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
+          foreach ($i in 1..60) { if (-not (Test-Path "$app\python")) { break }; Start-Sleep -Seconds 2 }
+          if (Test-Path "$app\python") { throw "uninstall left the app's Python behind" }
+          $userPath = (Get-ItemProperty HKCU:\Environment).Path
+          if ($userPath -like "*$app\bin*") { throw "uninstall left the bin folder on PATH" }
+          if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'The Ai College'))) { throw "uninstall removed the projects folder" }
+          if (Test-Path (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\The Ai College\The Ai College.lnk')) { throw "Start menu entry left behind" }
+      - name: Checksum and build details
+        if: always()
+        shell: pwsh
+        run: |
+          Get-ChildItem dist -ErrorAction SilentlyContinue | Format-Table Name, Length
+          Get-Content build\installer\stage\BUILDINFO.txt -ErrorAction SilentlyContinue
+          Get-Content dist\*.sha256 -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v4
+        with:
+          name: the-ai-college-installer
+          path: |
+            dist/TheAiCollege-Setup-*.exe
+            dist/TheAiCollege-Setup-*.exe.sha256
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: installer-logs
+          path: |
+            install.log
+            upgrade.log
+          if-no-files-found: ignore

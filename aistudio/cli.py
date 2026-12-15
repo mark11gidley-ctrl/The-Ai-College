@@ -532,6 +532,8 @@ def build_parser() -> argparse.ArgumentParser:
     add_project_commands(sub)
     from aistudio.desktop import add_desktop_command
     add_desktop_command(sub)
+    from aistudio.addons import add_setup_commands
+    add_setup_commands(sub)
     from aistudio.chat.cli import add_chat_commands
     add_chat_commands(sub)
     from aistudio.router.cli import add_router_commands

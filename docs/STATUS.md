@@ -15,6 +15,9 @@ lands as its own pull request, stacked in phase order, so they merge one at a ti
   quality tools, evaluation, a Studio web UI, a local serving API with hashed keys, roles and an audit log.
 - `ai-hub.exe` builds on GitHub's Windows runners (`build-exe` workflow, manual trigger) and passes
   its smoke test there. It has not yet been opened on a real Windows desktop.
+- The Windows installer (`TheAiCollege-Setup-<version>.exe`) is built and tested on GitHub's Windows
+  runners by the same workflow: install with PyTorch (CPU build), checks, upgrade, uninstall. The CUDA
+  PyTorch build, the Ollama option and the installer's own windows have not yet been tried on a real PC.
 - Every accuracy number so far comes from synthetic or demo data. None of them says how good a model
   is on a real job yet (see `docs/limitations.md`). Phase 1 adds the tools to get that number from
   your own labelled examples.

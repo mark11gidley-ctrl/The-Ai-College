@@ -35,7 +35,8 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     "tinyformer": {"dim": 64, "layers": 2, "heads": 4, "max_len": 128, "vocab": 2 ** 14, "epochs": 8, "lr": 1e-3},
     "embedhead": {"dim": 64, "layers": 0, "heads": 0, "max_len": 256, "vocab": 2 ** 15, "epochs": 15, "lr": 3e-3},
 }
-INSTALL_HINT = 'PyTorch is not installed. Install it with: pip install "aistudio[torch]"'
+INSTALL_HINT = ('PyTorch is not installed. Install it with: aistudio setup torch '
+                '(or pip install "aistudio[torch]" in a source checkout)')
 
 
 class TorchMissing(ValueError):
