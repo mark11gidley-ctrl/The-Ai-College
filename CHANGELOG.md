@@ -7,6 +7,7 @@
 - Phase 2: Start here guided flow in the Studio (upload, check, label, train and test, try, download, make live, local API, API key); `aistudio desktop` window via pywebview; release workflow that makes a draft release; getting-started and friend-test docs.
 - Phase 4, part 1: `aistudio chat` (build-data, check-data, plan, models, ask, test, modelfile, ollama-create); chat eval harness with checkable answers and a fixed-rubric judge; local-only Ollama client; Chat page in the Studio; `docs/chat-specialists.md`.
 - Phase 5, part 1: `aistudio serve` can serve a team on the same network, only with HTTPS (`--tls-cert`, `--tls-key`) and API keys; any other non-loopback bind is refused.
+- Phase 5, part 2: Studio team mode (`aistudio ui --accounts`): sign-in with local accounts, account roles, per-session form tokens; network listening only with team mode and HTTPS.
 
 ## 0.1.0 (unreleased)
 

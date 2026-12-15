@@ -2,12 +2,17 @@
 
 Pages: dashboard, runs (with loss/accuracy charts), train, data inspector, predict, explain, compare,
 toolkit, audit. No scripts: every page is server-rendered and charts are inline SVG.
-Safety: loopback binds only; every POST needs the per-start CSRF token and a same-host Origin; every
+Safety: loopback binds only unless team mode and HTTPS are on (below); every POST needs the per-start CSRF token and a same-host Origin; every
 value is HTML-escaped; pages send a strict Content-Security-Policy. Actions check the same role file as
 the CLI: predict/explain need `classify`, training needs `train`. Data paths must stay inside the project
 folder. The guided flow (`/start`, see `aistudio.guided`) can make a project's tested model live, start the
 local API and create an API key; those need the `promote` and `configure` roles. Deletion, rollback and key
 revocation stay in the CLI, where they are reviewed.
+
+Team mode (`aistudio ui --accounts`): everyone signs in with a local account (`aistudio users add`).
+Each request then acts as the signed-in person, with that account's role, and forms carry a CSRF token
+derived from that person's session. The session cookie is HttpOnly and SameSite=Strict, and Secure over
+HTTPS. Listening beyond this computer needs team mode and a TLS certificate and key.
 """
 from __future__ import annotations
 
@@ -19,6 +24,7 @@ import secrets
 import threading
 import time
 import urllib.parse
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -44,15 +50,45 @@ def _is_loopback(host: str) -> bool:
         return False
 
 
+SESSION_COOKIE = "aic_session"
+
+
 class App:
-    def __init__(self, root: str | Path = ".", *, token: str | None = None, user: str | None = None):
+    def __init__(self, root: str | Path = ".", *, token: str | None = None, user: str | None = None,
+                 accounts: str | Path | None = None):
         self.root = Path(root)
-        self.token = token or secrets.token_urlsafe(24)
-        self.user = user or current_user()
+        self._token = token or secrets.token_urlsafe(24)
+        self._owner = user or current_user()
+        self._local = threading.local()
+        self.accounts = Path(accounts) if accounts else None  # set: team mode, everyone signs in
+        self.secure_cookie = False
         self.roles = self.root / ".aistudio" / "roles.json"
         self.audit = AuditLog(self.root / ".aistudio" / "audit.log")
         self.jobs: dict[str, dict] = {}
         self.lock = threading.Lock()
+
+    # In team mode each request runs as the signed-in person, with a CSRF token from their session.
+    # Requests run on their own threads, so both live in thread-local storage.
+    @property
+    def user(self) -> str:
+        return getattr(self._local, "user", None) or self._owner
+
+    @property
+    def token(self) -> str:
+        return getattr(self._local, "token", None) or self._token
+
+    @property
+    def login_token(self) -> str:
+        """The per-start token, used only on the sign-in form before anyone has a session."""
+        return self._token
+
+    @contextmanager
+    def acting(self, user: str, token: str):
+        self._local.user, self._local.token = user, token
+        try:
+            yield
+        finally:
+            self._local.user = self._local.token = None
 
     # ---- data access (read-only except the audit trail) -----------------
     def runs(self) -> list[str]:
@@ -86,8 +122,27 @@ class App:
                 "<meta name='viewport' content='width=device-width,initial-scale=1'>"
                 f"<title>{self.esc(title)} - The Ai College</title><style>{STUDIO_CSS}</style></head><body>"
                 f"<aside><div class='brand'><span class='logo'></span>The Ai College</div><nav>{nav}</nav>"
-                f"<p class='mut small'>Local only. Signed in as {self.esc(self.user)}.</p></aside>"
+                f"{self._who()}</aside>"
                 f"<main><h1>{self.esc(title)}</h1>{body}</main></body></html>")
+
+    def _who(self) -> str:
+        if self.accounts is None:
+            return f"<p class='mut small'>Local only. Signed in as {self.esc(self.user)}.</p>"
+        return (f"<p class='mut small'>Signed in as {self.esc(self.user)}.</p>"
+                f"<form method='post' action='/logout'><input type='hidden' name='csrf' value='{self.esc(self.token)}'>"
+                "<button class='btn ghost' type='submit'>Sign out</button></form>")
+
+    def login_page(self, msg: str = "") -> str:
+        note = f"<div class='note'>{self.esc(msg)}</div>" if msg else ""
+        return (f"<!doctype html><html lang='en'><head><meta charset='utf-8'>"
+                "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+                f"<title>Sign in - The Ai College</title><style>{STUDIO_CSS}</style></head><body><main>"
+                f"<h1>Sign in</h1>{note}<form class='card form' method='post' action='/login'>"
+                f"<input type='hidden' name='csrf' value='{self.esc(self._token)}'>"
+                "<label>Name <input name='name' autocomplete='username' required maxlength='80'></label>"
+                "<label>Password <input name='password' type='password' autocomplete='current-password' "
+                "required maxlength='200'></label><button class='btn' type='submit'>Sign in</button></form>"
+                "<p class='mut small'>Ask the person who runs this Studio for an account.</p></main></body></html>")
 
     def _bars(self, items: list[tuple[str, float]], fmt: str = "{:.1%}", cls: str = "") -> str:
         top = max([v for _, v in items] + [1e-9])
@@ -714,7 +769,7 @@ def make_handler(app: App):
             host = self.headers.get("Host", "")
             return urllib.parse.urlparse(origin).netloc == host
 
-        def do_GET(self):
+        def _get(self):
             u = urllib.parse.urlparse(self.path)
             path, q = u.path, {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
             try:
@@ -817,7 +872,7 @@ def make_handler(app: App):
             except ChatPageError as exc:
                 return self._send(400, app.page("Error", f"<p>{app.esc(exc)}</p>"))
 
-        def do_POST(self):
+        def _post(self):
             path = urllib.parse.urlparse(self.path).path
             if path.startswith("/start/"):
                 return self._guided_post(path)
@@ -855,18 +910,136 @@ def make_handler(app: App):
                            "/drift": lambda t, m: app.drift_html(token=t, msg=m)}.get(path, app.train_form)
                 return self._send(400, form_fn(app.token, msg))
 
+        # ---- team mode: sign-in, sessions, sign-out ---------------------------
+        def _redirect(self, to: str, cookie: str | None = None) -> None:
+            self.send_response(303)
+            self.send_header("Location", to)
+            self.send_header("Content-Length", "0")
+            self.send_header("Cache-Control", "no-store")
+            if cookie is not None:
+                self.send_header("Set-Cookie", cookie)
+            self.end_headers()
+
+        def _cookie(self, value: str, max_age: int) -> str:
+            secure = "; Secure" if app.secure_cookie else ""
+            return f"{SESSION_COOKIE}={value}; Path=/; HttpOnly; SameSite=Strict; Max-Age={max_age}{secure}"
+
+        def _session(self) -> str | None:
+            from http.cookies import CookieError, SimpleCookie
+            try:
+                jar = SimpleCookie(self.headers.get("Cookie", ""))
+            except CookieError:
+                return None
+            morsel = jar.get(SESSION_COOKIE)
+            return morsel.value if morsel and morsel.value else None
+
+        def _read_form(self, limit: int = 4000) -> dict[str, str] | None:
+            length = int(self.headers.get("Content-Length", 0) or 0)
+            if length > limit:
+                return None
+            raw = self.rfile.read(length).decode("utf-8", "replace")
+            return {k: v[0] for k, v in urllib.parse.parse_qs(raw).items()}
+
+        def _login(self):
+            from aistudio.security import accounts
+            if not self._same_origin():
+                return self._send(403, app.login_page("Cross-origin request refused."))
+            form = self._read_form()
+            if form is None:
+                return self._send(413, app.login_page("That request is too large."))
+            if not secrets.compare_digest(form.get("csrf", ""), app.login_token):
+                return self._send(403, app.login_page("The sign-in form is out of date. Reload the page."))
+            name = form.get("name", "")[:80]
+            session = accounts.login(app.accounts, name, form.get("password", ""))
+            if session is None:
+                app.audit.append(name or "?", "login.failed", "ui", {})
+                # One message for every failure, so the page doesn't say which names exist.
+                return self._send(401, app.login_page("That name and password didn't match, or the account "
+                                                      "is locked for a while after several wrong tries."))
+            app.audit.append(name, "login", "ui", {})
+            return self._redirect("/", self._cookie(session, accounts.SESSION_SECONDS))
+
+        def _team(self, method: str):
+            from aistudio.security import accounts
+            path = urllib.parse.urlparse(self.path).path
+            if path == "/login":
+                if method == "GET":
+                    return self._send(200, app.login_page())
+                return self._login()
+            session = self._session()
+            user = accounts.session_user(app.accounts, session) if session else None
+            if user is None:
+                if method == "GET":
+                    return self._redirect("/login")
+                length = int(self.headers.get("Content-Length", 0) or 0)
+                if 0 < length <= 64 * 1024:
+                    self.rfile.read(length)  # read it, so the browser sees this page and not a reset
+                elif length:
+                    self.close_connection = True
+                return self._send(403, app.login_page("Your session has ended. Sign in again."))
+            csrf = accounts.csrf_token(session)
+            with app.acting(user, csrf):
+                if method == "GET":
+                    return self._get()
+                if path == "/logout":
+                    if not self._same_origin():
+                        return self._send(403, app.page("Refused", "<p>Cross-origin request refused.</p>"))
+                    form = self._read_form() or {}
+                    if not accounts.verify_csrf(session, form.get("csrf", "")):
+                        return self._send(403, app.page("Refused", "<p>Missing or wrong form token. Reload the page.</p>"))
+                    accounts.logout(app.accounts, session)
+                    app.audit.append(user, "logout", "ui", {})
+                    return self._redirect("/login", self._cookie("", 0))
+                return self._post()
+
+        def do_GET(self):
+            if app.accounts is not None:
+                return self._team("GET")
+            return self._get()
+
+        def do_POST(self):
+            if app.accounts is not None:
+                return self._team("POST")
+            return self._post()
+
         def log_message(self, *args):  # keep the terminal quiet; the audit trail is the record
             pass
 
     return Handler
 
 
+def _live_accounts(path: Path) -> int:
+    from aistudio.security.accounts import list_users
+    return sum(1 for u in list_users(path) if not u["disabled"]) if path.exists() else 0
+
+
 def serve(root: str | Path, host: str = "127.0.0.1", port: int = 8765, *, token: str | None = None,
-          ready=None) -> ThreadingHTTPServer:
+          ready=None, accounts: bool = False, tls_cert: str | None = None,
+          tls_key: str | None = None) -> ThreadingHTTPServer:
+    """Solo mode listens on loopback only. Team mode (accounts=True) needs at least one live account in
+    .aistudio/accounts.json, and listening beyond this computer also needs a TLS certificate and key."""
+    from aistudio.serve import TLSServer, tls_context
+    root = Path(root)
+    acc = root / ".aistudio" / "accounts.json" if accounts else None
+    if acc is not None and not _live_accounts(acc):
+        raise UIError("team mode needs at least one account: aistudio users add NAME --role admin")
+    if bool(tls_cert) != bool(tls_key):
+        raise UIError("give both --tls-cert and --tls-key, or neither")
     if not _is_loopback(host):
-        raise UIError(f"{host} is not a loopback address; the UI only listens on localhost")
-    app = App(root, token=token)
-    httpd = ThreadingHTTPServer((host, port), make_handler(app))
+        missing = ([] if acc is not None else ["team mode (--accounts)"]) + \
+                  ([] if tls_cert else ["a TLS certificate and key (--tls-cert, --tls-key)"])
+        if missing:
+            raise UIError(f"{host} is not a loopback address; listening beyond this computer needs "
+                          + " and ".join(missing))
+    try:
+        ctx = tls_context(tls_cert, tls_key) if tls_cert else None
+    except ValueError as exc:
+        raise UIError(str(exc)) from None
+    app = App(root, token=token, accounts=acc)
+    app.secure_cookie = ctx is not None
+    httpd = TLSServer((host, port), make_handler(app))
+    httpd.ssl_context = ctx
+    httpd.scheme = "https" if ctx is not None else "http"
     httpd.app = app
     if ready:
         ready(httpd)

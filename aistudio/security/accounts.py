@@ -24,6 +24,9 @@ SESSION_SECONDS = 8 * 60 * 60
 SCRYPT = {"n": 2 ** 14, "r": 8, "p": 1, "dklen": 32}
 
 
+_DUMMY_SALT = secrets.token_bytes(16)
+
+
 class AccountError(ValueError):
     pass
 
@@ -95,6 +98,7 @@ def login(path: Path, name: str, password: str, now: float | None = None) -> str
     data = _load(path)
     u = data["users"].get(name)
     if u is None or u["disabled"]:
+        _hash(password, _DUMMY_SALT)  # same work as a real check, so timing doesn't reveal which names exist
         return None
     if u["locked_until"] > t:
         return None

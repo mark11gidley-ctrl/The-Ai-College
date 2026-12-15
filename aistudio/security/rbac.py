@@ -1,7 +1,9 @@
 """Role-based access: viewer, trainer, admin. Solo use still goes through the checks.
 
-The current user comes from AISTUDIO_USER (default "owner"). Roles come from
-.aistudio/roles.json, a JSON object {user: role}. With no roles file, the default user is admin,
+The current user comes from AISTUDIO_USER (default "owner"), or from the signed-in account when the
+Studio runs with accounts. Roles come from .aistudio/roles.json, a JSON object {user: role}. A user
+that file doesn't name, but who has a local account (.aistudio/accounts.json beside it), gets the
+account's role; a disabled account gets no permissions. With neither file, the default user is admin,
 so a solo installation works without setup. Denied attempts are written to the audit log.
 """
 from __future__ import annotations
@@ -15,6 +17,7 @@ PERMISSIONS = {
     "trainer": {"read", "train", "eval", "classify", "register"},
     "admin": {"read", "train", "eval", "classify", "register", "delete", "purge", "promote",
               "rollback", "encrypt", "configure"},
+    "none": set(),  # a disabled account
 }
 
 
@@ -27,11 +30,30 @@ def current_user(environ=None) -> str:
     return env.get("AISTUDIO_USER", "owner")
 
 
+def _account_role(user: str, roles_file: Path) -> str | None:
+    accounts = roles_file.with_name("accounts.json")
+    if not accounts.exists():
+        return None
+    try:
+        rec = json.loads(accounts.read_text(encoding="utf-8")).get("users", {}).get(user)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(rec, dict):
+        return None
+    if rec.get("disabled"):
+        return "none"
+    return rec.get("role") if rec.get("role") in PERMISSIONS else None
+
+
 def role_of(user: str, roles_file: str | Path) -> str:
     path = Path(roles_file)
-    if not path.exists():
+    roles = json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+    if not (roles and user in roles):
+        account = _account_role(user, path)
+        if account is not None:
+            return account
+    if roles is None:
         return "admin"  # solo default
-    roles = json.loads(path.read_text(encoding="utf-8"))
     if user not in roles:
         return "viewer" if roles else "admin"
     role = roles[user]
