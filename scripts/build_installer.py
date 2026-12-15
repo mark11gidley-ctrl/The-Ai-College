@@ -165,9 +165,14 @@ def install_app(stage: Path, cache: Path) -> None:
     # pip installs everything else, so packages land exactly where that Python looks for them.
     run([sys.executable, "-m", "pip", "install", "--no-warn-script-location", "--target",
          stage / "python" / "Lib" / "site-packages", "pip"])
+    # Every package becomes a wheel here first, with the build machine's Python: a few (proxy_tools, for
+    # pywebview) come only as source, and the private Python cannot build them because its ._pth file
+    # hides pip's temporary build folder. The private Python then installs from these wheels only.
+    run([sys.executable, "-m", "pip", "wheel", f"{app_whl}[desktop]", "-w", wheels])
     env = dict(os.environ, PIP_DISABLE_PIP_VERSION_CHECK="1")
     env.pop("PYTHONPATH", None)
-    run([py, "-m", "pip", "install", "--no-warn-script-location", f"{app_whl}[desktop]"], env=env)
+    run([py, "-m", "pip", "install", "--no-warn-script-location", "--no-index", "--find-links", wheels,
+         "--only-binary=:all:", f"{app_whl}[desktop]"], env=env)
     # pip's .exe launchers in Scripts hold this build machine's absolute path, so they would not work
     # after installing; the installer's own bin\*.cmd launchers replace them.
     shutil.rmtree(stage / "python" / "Scripts", ignore_errors=True)
