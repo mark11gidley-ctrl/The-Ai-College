@@ -131,7 +131,7 @@ class App:
         return html.escape(str(x), quote=True)
 
     NAV = [("/start", "Start here"), ("/", "Dashboard"), ("/runs", "Runs"), ("/train", "Train"), ("/data", "Data"),
-           ("/sweep", "Sweep"), ("/label", "Label"), ("/calibration", "Calibration"), ("/drift", "Drift"), ("/predict", "Predict"), ("/explain", "Explain"), ("/compare", "Compare"), ("/chat", "Chat"), ("/learn", "Learn"), ("/library", "Library"), ("/route", "Router"),
+           ("/sweep", "Sweep"), ("/label", "Label"), ("/calibration", "Calibration"), ("/drift", "Drift"), ("/predict", "Predict"), ("/explain", "Explain"), ("/compare", "Compare"), ("/chat", "Chat"), ("/learn", "Learn"), ("/library", "Library"), ("/route", "Router"), ("/scorecard", "Scorecard"),
            ("/toolkit", "Toolkit"), ("/audit", "Audit")]
 
     def page(self, title: str, body: str, active: str = "") -> str:
@@ -851,6 +851,9 @@ def make_handler(app: App):
                 if path == "/route":
                     from aistudio.router.page import router_page
                     return self._send(200, router_page(app, app.token))
+                if path == "/scorecard":
+                    from aistudio.scorecard.page import scorecard_page
+                    return self._send(200, scorecard_page(app, q.get("name", "")))
                 if path == "/library":
                     from aistudio.library.page import library_page
                     return self._send(200, library_page(app, app.token, query=q.get("q", "")))

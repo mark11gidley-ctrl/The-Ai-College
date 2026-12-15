@@ -240,6 +240,17 @@ One front door for a team of specialists: each question goes to the specialist t
 no specialist is sure about go to a bigger model in Ollama. `router eval --sweep` shows the score and the
 share sent to the big model at each confidence threshold. See `docs/router.md`.
 
+## The scorecard
+
+    python3 -m aistudio scorecard new banking77 test.jsonl
+    python3 -m aistudio scorecard add banking77 test.jsonl --as "Big model" --ollama qwen2.5:32b --reference
+    python3 -m aistudio scorecard add banking77 test.jsonl --as "Small transformer" --run runs/tiny
+    python3 -m aistudio scorecard show banking77
+
+Small specialists, the router's team and a big model side by side on one locked test set: macro-F1 with a
+95% range, each label's F1, speed, size and memory, and a verdict on whether the small setup matched the
+big one. See `docs/scorecard.md`.
+
 ## Public API and apps
 
     python3 -m aistudio serve support-triage
