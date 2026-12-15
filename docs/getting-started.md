@@ -7,9 +7,13 @@ You need no programming. Plan on about 30 minutes for your first one, most of it
 
 ## 1. Open the app
 
-**Windows:** download `ai-hub.exe` from the latest release on the project's GitHub Releases page and
-double-click it. Windows may warn that the app is from an unknown publisher, because it is not
-code-signed yet. Choose **More info**, then **Run anyway**.
+**Windows:** download `TheAiCollege-Setup-<version>.exe` from the latest release on the project's
+GitHub Releases page and double-click it. It needs nothing else installed first. Windows may warn
+that the app is from an unknown publisher, because it is not code-signed yet. Choose **More info**,
+then **Run anyway**. The installer can also add PyTorch and Ollama for you; see
+`docs/windows-installer.md`. Afterwards, open **The Ai College** from the Start menu.
+
+The single file `ai-hub.exe` on the same page still works too, without installing anything.
 
 The app opens in its own window on the **Start here** page.
 

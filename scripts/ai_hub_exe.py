@@ -11,12 +11,8 @@ def main() -> int:
     multiprocessing.freeze_support()
     from aistudio.cli import main as cli_main
     from aistudio.desktop import load_webview
-    args = sys.argv[1:]
-    if not args:
-        args = ["desktop"] if load_webview() is not None else ["hub"]
-    elif args[0].startswith("-"):
-        args = ["hub", *args]
-    return cli_main(args)
+    from aistudio.winapp import default_args
+    return cli_main(default_args(sys.argv[1:], load_webview))
 
 
 if __name__ == "__main__":

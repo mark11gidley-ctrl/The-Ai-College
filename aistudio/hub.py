@@ -23,6 +23,7 @@ MIN_PYTHON = (3, 10)
 REQUIRED_PACKAGES = [("numpy", "numpy"), ("yaml", "pyyaml"), ("cryptography", "cryptography"), ("PIL", "pillow")]
 DOCS = [
     ("Getting started", "docs/getting-started.md"),
+    ("Windows installer", "docs/windows-installer.md"),
     ("PyTorch models", "docs/pytorch-models.md"),
     ("Quickstart", "docs/quickstart.md"),
     ("Specialist guide", "docs/how-to-build-a-good-specialist.md"),
@@ -31,6 +32,11 @@ DOCS = [
     ("Status", "docs/STATUS.md"),
     ("Limitations", "docs/limitations.md"),
 ]
+
+
+def _installed_package() -> bool:
+    """True when the aistudio code runs from site-packages rather than from a source checkout."""
+    return "site-packages" in Path(__file__).resolve().parts
 
 
 def preflight(root: str | Path = ".") -> list[dict]:
@@ -50,13 +56,14 @@ def preflight(root: str | Path = ".") -> list[dict]:
         except ImportError:
             add(f"{pip_name} installed", False, f"missing: run `python3 -m pip install {pip_name}`, or ./install.sh")
     frozen = bool(getattr(sys, "frozen", False))  # packaged app: the code is inside the executable
-    add("repository files present", frozen or (root / "aistudio" / "cli.py").exists(),
-        "bundled in the app" if frozen else str(root))
+    installed = frozen or _installed_package()  # Windows installer, or a plain (non-editable) pip install
+    add("repository files present", installed or (root / "aistudio" / "cli.py").exists(),
+        "bundled in the app" if installed else str(root))
     state = root / ".aistudio"
     writable = (state.exists() and os.access(state, os.W_OK)) or (not state.exists() and os.access(root, os.W_OK))
     add("state folder writable", writable, str(state))
-    docs_ok = frozen or all((root / path).exists() for _, path in DOCS)
-    add("docs present", docs_ok, "docs are on GitHub (not bundled)" if frozen else
+    docs_ok = installed or all((root / path).exists() for _, path in DOCS)
+    add("docs present", docs_ok, "docs are on GitHub (not bundled)" if installed else
         ("docs/ folder" if docs_ok else "some docs are missing"))
     return checks
 
