@@ -275,6 +275,61 @@ def clone_preset(name: str, new_name: str, project_root: str | Path = ".") -> Pa
     return path
 
 
+SHARE_FORMAT = "aicollege-preset/1"
+
+
+def _preset_body(p: Preset) -> dict:
+    base_train = {k: v for k, v in p.train.items() if _BASE_TRAIN.get(k) != v and k in _ALLOWED_TRAIN}
+    return {"name": p.name, "title": p.title, "description": p.description, "category": p.category,
+            "labels": {k: list(v) for k, v in p.topics.items()}, "train": base_train,
+            "required_inputs": list(p.required_inputs), "guardrails": list(p.guardrails),
+            "eval_suite": p.eval_suite, "version": p.version}
+
+
+def _share_digest(body: dict) -> str:
+    import hashlib
+    return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+def export_preset(name: str, out: str | Path, project_root: str | Path = ".") -> Path:
+    """One shareable file for a preset, built in or your own, with a checksum over its contents."""
+    body = _preset_body(get_preset(name, project_root))
+    path = Path(out)
+    path.write_text(json.dumps({"format": SHARE_FORMAT, "preset": body, "sha256": _share_digest(body)},
+                               indent=2, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+def install_preset(file: str | Path, project_root: str | Path = ".") -> Path:
+    """Install someone's shared preset as one of your presets. Checks the format, the checksum and every
+    field; refuses a built-in name or a different preset that already has the name. Nothing is run."""
+    try:
+        doc = json.loads(Path(file).read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"{file}:{exc.lineno}: not valid JSON ({exc.msg})") from None
+    if not isinstance(doc, dict) or doc.get("format") != SHARE_FORMAT or not isinstance(doc.get("preset"), dict):
+        raise ValueError(f"{file} is not a shared preset (expected format {SHARE_FORMAT})")
+    body = doc["preset"]
+    if doc.get("sha256") != _share_digest(body):
+        raise ValueError(f"{file} was changed after it was exported: its checksum doesn't match")
+    problems = validate_preset_dict(body)
+    if problems:
+        raise ValueError("; ".join(problems))
+    name = body["name"]
+    if name in PRESETS:
+        raise ValueError(f"{name!r} is a built-in preset name; clone it or rename the shared preset")
+    folder = _user_dir(project_root)
+    path = folder / f"{name}.json"
+    if path.exists():
+        current = json.loads(path.read_text(encoding="utf-8"))
+        if _share_digest(_preset_body(preset_from_dict(current))) == _share_digest(_preset_body(preset_from_dict(body))):
+            return path  # already installed, same contents
+        raise FileExistsError(f"you already have a different preset named {name!r} ({path})")
+    folder.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(body, indent=2, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
 def validate_file(path: str | Path) -> list[str]:
     """Per-problem messages for a preset JSON file, with line numbers where JSON reports them."""
     p = Path(path)
@@ -372,6 +427,10 @@ def add_commands(sub) -> None:
     show = act.add_parser("show"); show.add_argument("name"); show.set_defaults(fn=_cmd_show)
     cl = act.add_parser("clone"); cl.add_argument("name"); cl.add_argument("new_name"); cl.set_defaults(fn=_cmd_clone)
     va = act.add_parser("validate"); va.add_argument("file"); va.set_defaults(fn=_cmd_validate)
+    ex = act.add_parser("export", help="write one preset to a file you can share")
+    ex.add_argument("name"); ex.add_argument("-o", "--out", required=True); ex.set_defaults(fn=_cmd_export)
+    ins = act.add_parser("install", help="install a shared preset file")
+    ins.add_argument("file"); ins.set_defaults(fn=_cmd_install)
     new = act.add_parser("new"); new.add_argument("name"); new.add_argument("directory")
     new.add_argument("--per-label", type=int, default=200); new.set_defaults(fn=_cmd_new)
     tr = act.add_parser("train"); tr.add_argument("name"); tr.add_argument("data"); tr.add_argument("run_dir")
@@ -420,3 +479,23 @@ def _cmd_validate(args) -> int:
     for p in problems:
         print(p, file=sys.stderr)
     return 2
+
+
+def _cmd_export(args) -> int:
+    path = export_preset(args.name, args.out)
+    print(f"exported {args.name} to {path}")
+    return 0
+
+
+def _cmd_install(args) -> int:
+    from aistudio.security.audit import record_action
+    from aistudio.security.gate import gate
+    gate("configure", f"preset:{args.file}")
+    try:
+        path = install_preset(args.file)
+    except (ValueError, FileExistsError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    record_action("preset.install", path.stem, {"file": str(args.file)})
+    print(f"installed preset {path.stem} at {path}")
+    return 0

@@ -1,6 +1,6 @@
 """Plugin folders. A plugin is a directory with plugin.json and the files it lists. Installing or listing a plugin
 never imports or runs its code. A plugin is usable only when every listed file matches its SHA-256 in the manifest.
-Running plugin code is a separate, explicit step that this module does not perform."""
+Running plugin code is a separate, explicit step that this module does not perform: see aistudio.plugin_runner."""
 from __future__ import annotations
 
 import hashlib
@@ -68,12 +68,12 @@ def verify(plugin_dir: str | Path) -> dict:
     return {"ok": not problems, "name": man["name"], "version": man["version"], "problems": problems}
 
 
-def make_manifest(plugin_dir: str | Path, name: str, version: str, entry: str) -> dict:
+def make_manifest(plugin_dir: str | Path, name: str, version: str, entry: str, kind: str = "transform") -> dict:
     """Writes plugin.json listing every file in the folder with its hash. Used by the plugin author."""
     base = Path(plugin_dir)
     files = {p.relative_to(base).as_posix(): _sha256(p) for p in sorted(base.rglob("*"))
-             if p.is_file() and p.name != MANIFEST}
-    data = {"name": name, "version": version, "entry": entry, "files": files}
+             if p.is_file() and p.name != MANIFEST and "__pycache__" not in p.parts}
+    data = {"name": name, "version": version, "entry": entry, "kind": kind, "files": files}
     (base / MANIFEST).write_text(json.dumps(data, indent=2), encoding="utf-8")
     return data
 

@@ -128,6 +128,16 @@ Needs the owner: a certificate your teammates trust, and a firewall rule for the
 
 Needs the owner: accounts for your teammates, a certificate they trust, and a firewall rule for the port.
 
+## Phase 5, part 3: sharing
+
+- `aistudio presets export` and `presets install`: one file per preset with a checksum, fully validated,
+  no clash with built-in or existing presets.
+- Plugins that run: `aistudio plugin new`, `trust`, `untrust`, `run`. Only trusted, unchanged plugins of
+  kind `transform` run, in their own process with no secrets, an empty folder and a time limit.
+- `docs/sharing.md`.
+
+Not done: a place to publish and browse shared files (that's the Phase 7 library, which needs hosting).
+
 ## Later phases
 
 Tracked in the roadmap document and in each phase's pull request. This file is updated as each lands.
