@@ -138,6 +138,16 @@ Needs the owner: accounts for your teammates, a certificate they trust, and a fi
 
 Not done: a place to publish and browse shared files (that's the Phase 7 library, which needs hosting).
 
+## Phase 6: the College in the app
+
+- `aistudio learn`: four Foundations lessons that look at your own run or data, three challenges scored
+  on a hidden test set against the commonest-answer baseline, progress per person, a local completion
+  page that says it isn't an accredited qualification, and a class view for admins.
+- Learn page in the Studio, with the same form token and same-origin checks as every other form.
+- `docs/college.md`.
+
+Not done: video, a public course site or real certificates; those need hosting and an accrediting body.
+
 ## Later phases
 
 Tracked in the roadmap document and in each phase's pull request. This file is updated as each lands.

@@ -498,6 +498,8 @@ def build_parser() -> argparse.ArgumentParser:
     add_dataset_store_commands(sub)
     from aistudio.eval.ws5_cli import add_eval_safety_commands
     add_eval_safety_commands(sub)
+    from aistudio.college.cli import add_learn_commands
+    add_learn_commands(sub)
     from aistudio.families_cli import add_family_commands
     add_family_commands(sub)
     from aistudio.experiments_cli import add_experiment_commands
