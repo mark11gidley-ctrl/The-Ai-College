@@ -26,7 +26,7 @@ DOCS = [
     ("PyTorch models", "docs/pytorch-models.md"),
     ("Quickstart", "docs/quickstart.md"),
     ("Specialist guide", "docs/how-to-build-a-good-specialist.md"),
-    ("Chat specialists", "docs/chat-specialists.md"), ("Team mode", "docs/team-mode.md"), ("Sharing", "docs/sharing.md"), ("The College", "docs/college.md"), ("Library", "docs/library.md"), ("Teacher-student", "docs/teacher-student.md"), ("Pictures and sound", "docs/media.md"), ("Agents", "docs/agents.md"), ("Run anywhere", "docs/run-anywhere.md"), ("Teams", "docs/teams.md"), ("On-site server", "docs/onsite.md"), ("Public API", "docs/public-api.md"),
+    ("Chat specialists", "docs/chat-specialists.md"), ("Team mode", "docs/team-mode.md"), ("Sharing", "docs/sharing.md"), ("The College", "docs/college.md"), ("Library", "docs/library.md"), ("Teacher-student", "docs/teacher-student.md"), ("Pictures and sound", "docs/media.md"), ("Agents", "docs/agents.md"), ("Run anywhere", "docs/run-anywhere.md"), ("Teams", "docs/teams.md"), ("On-site server", "docs/onsite.md"), ("Public API", "docs/public-api.md"), ("Router", "docs/router.md"),
     ("Manual test script", "docs/manual-test-script.md"),
     ("Status", "docs/STATUS.md"),
     ("Limitations", "docs/limitations.md"),
