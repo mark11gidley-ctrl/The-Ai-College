@@ -107,6 +107,16 @@ Done in code:
 Not done yet: LoRA training and GGUF export (Phase 4, part 2), which need PyTorch; Phase 3.
 Needs the owner: Ollama on your PC with a small model pulled, and a test set written for your subject.
 
+## Phase 5, part 1: serving a team on the same network
+
+- `aistudio serve --host ADDRESS --tls-cert --tls-key`: any address other than loopback needs HTTPS and an
+  API key file with a live key; otherwise it is refused with a message that says what's missing.
+- TLS 1.2 or newer, handshake per request thread, early error answers drain the request body so clients
+  see the answer rather than a reset.
+- `docs/serving.md` explains the setup, including a self-signed certificate for a test.
+
+Needs the owner: a certificate your teammates trust, and a firewall rule for the port.
+
 ## Later phases
 
 Tracked in the roadmap document and in each phase's pull request. This file is updated as each lands.

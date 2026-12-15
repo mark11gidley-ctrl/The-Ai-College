@@ -114,7 +114,8 @@ existing lock. `compare-stats` uses a paired bootstrap, so two runs are compared
 - `keys issue` prints the key once. Only its hash is stored. Keys have scopes and an expiry (1 to 365 days).
 - When a keys file exists, `/predict` and `/metrics` need `Authorization: Bearer <key>` with the `classify`
   scope. Each key has its own rate limit.
-- `serve` and `ui` bind to loopback only. They refuse any other address.
+- `ui` binds to loopback only. `serve` binds to loopback unless you give it HTTPS (`--tls-cert`,
+  `--tls-key`) and a keys file with a live key, so a team on the same network can use it. See `docs/serving.md`.
 - Issuing and revoking keys needs the `configure` permission (admin by default).
 
 ## Skill packs

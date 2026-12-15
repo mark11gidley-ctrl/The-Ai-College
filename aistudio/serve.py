@@ -1,8 +1,9 @@
 """Local serving: micro-batched predictions over HTTP, traffic splits, rate limits, metrics.
 
-Standard library only (http.server). Binding is restricted to loopback addresses in code,
-because the app serves only its owner (see docs/serving.md). No authentication is implemented,
-so a non-loopback bind is refused rather than left open.
+Standard library only (http.server). By default binding is restricted to loopback addresses,
+because the app serves only its owner (see docs/serving.md). Serving a team on the same network
+is allowed only with HTTPS (a TLS certificate and key) and an API key file with at least one live
+key; without both, a non-loopback bind is refused rather than left open.
 
 Not implemented: streaming responses with cancellation. The classifier returns one label per
 request, so there is nothing to stream; that feature belongs with a generative model, which
@@ -14,6 +15,7 @@ import hashlib
 import ipaddress
 import json
 import queue
+import ssl
 import threading
 import time
 from concurrent.futures import Future
@@ -31,14 +33,52 @@ MAX_BODY = 64 * 1024
 DRAIN_CAP = 1024 * 1024
 
 
-def _check_loopback(host: str) -> None:
+def _is_loopback(host: str) -> bool:
     try:
-        if ipaddress.ip_address(host).is_loopback:
-            return
+        return ipaddress.ip_address(host).is_loopback
     except ValueError:
-        if host == "localhost":
-            return
-    raise ValueError(f"refusing to bind {host!r}: serving is limited to loopback because it has no authentication")
+        return host == "localhost"
+
+
+def _check_loopback(host: str) -> None:
+    if not _is_loopback(host):
+        raise ValueError(f"refusing to bind {host!r}: serving is limited to loopback because it has no authentication")
+
+
+def _keys_present(api_keys_file: str | None) -> bool:
+    if not api_keys_file or not Path(api_keys_file).exists():
+        return False
+    try:
+        data = json.loads(Path(api_keys_file).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    keys = data.get("keys", {}) if isinstance(data, dict) else {}
+    return any(isinstance(k, dict) and not k.get("revoked") for k in keys.values())
+
+
+def check_network_bind(host: str, *, tls_cert: str | None, tls_key: str | None, api_keys_file: str | None) -> None:
+    """Serving beyond this computer (a team on the same network) is allowed only with HTTPS and API keys,
+    so every request is encrypted and every caller is known and rate limited."""
+    if _is_loopback(host):
+        return
+    missing = []
+    if not (tls_cert and tls_key):
+        missing.append("a TLS certificate and key (--tls-cert, --tls-key)")
+    if not _keys_present(api_keys_file):
+        missing.append("an API key file with at least one key (aistudio keys issue)")
+    if missing:
+        raise ValueError(f"refusing to bind {host!r} beyond this computer (not a loopback address) without "
+                         + " and ".join(missing))
+
+
+def tls_context(cert: str, key: str) -> ssl.SSLContext:
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    try:
+        ctx.load_cert_chain(cert, key)
+    except (OSError, ssl.SSLError) as exc:
+        raise ValueError(f"could not load the TLS certificate and key: {exc}") from None
+    return ctx
 
 
 class TokenBucket:
@@ -195,7 +235,23 @@ class Server:
         server = self
 
         class Handler(BaseHTTPRequestHandler):
+            def _drain(self):
+                # Read an unread request body before an early answer (401, 429, 404). Closing a socket with
+                # unread data makes the peer see a reset instead of the answer, which TLS clients do.
+                if self.command != "POST" or getattr(self, "_body_read", False):
+                    return
+                self._body_read = True
+                try:
+                    length = int(self.headers.get("Content-Length", 0))
+                except ValueError:
+                    length = 0
+                if 0 < length <= MAX_BODY:
+                    self.rfile.read(length)
+                elif length > MAX_BODY:
+                    self.close_connection = True
+
             def _send(self, code, payload):
+                self._drain()
                 body = json.dumps(payload).encode("utf-8")
                 self.send_response(code)
                 self.send_header("Content-Type", "application/json")
@@ -251,9 +307,11 @@ class Server:
                         if not chunk:
                             break
                         left -= len(chunk)
+                    self._body_read = True
                     if length > DRAIN_CAP:
                         self.close_connection = True
                     return self._send(413, {"error": "body too large"})
+                self._body_read = True
                 try:
                     body = json.loads(self.rfile.read(length) or b"{}")
                 except json.JSONDecodeError:
@@ -281,8 +339,36 @@ class Server:
         return Handler
 
 
-def make_server(registry: Registry, names: list[str], host: str = "127.0.0.1", port: int = 0, **kw) -> tuple[ThreadingHTTPServer, Server]:
-    _check_loopback(host)
+class TLSServer(ThreadingHTTPServer):
+    """Does the TLS handshake in each request's own thread, so a slow or broken client cannot hold up
+    the listening socket for everyone else."""
+    ssl_context: ssl.SSLContext | None = None
+    handshake_timeout = 10.0
+
+    def finish_request(self, request, client_address):
+        if self.ssl_context is None:
+            return super().finish_request(request, client_address)
+        request.settimeout(self.handshake_timeout)
+        try:
+            tls = self.ssl_context.wrap_socket(request, server_side=True)
+        except (ssl.SSLError, OSError):
+            return None  # not TLS, or a failed handshake: drop the connection
+        try:
+            tls.settimeout(None)
+            super().finish_request(tls, client_address)
+        finally:
+            tls.close()
+
+
+def make_server(registry: Registry, names: list[str], host: str = "127.0.0.1", port: int = 0, *,
+                tls_cert: str | None = None, tls_key: str | None = None, **kw) -> tuple[ThreadingHTTPServer, Server]:
+    """Loopback needs nothing more. Any other address needs TLS and API keys (see check_network_bind)."""
+    if bool(tls_cert) != bool(tls_key):
+        raise ValueError("give both --tls-cert and --tls-key, or neither")
+    check_network_bind(host, tls_cert=tls_cert, tls_key=tls_key, api_keys_file=kw.get("api_keys_file"))
+    ctx = tls_context(tls_cert, tls_key) if tls_cert else None
     srv = Server(registry, names, **kw)
-    httpd = ThreadingHTTPServer((host, port), srv.handler_class())
+    httpd = TLSServer((host, port), srv.handler_class())
+    httpd.ssl_context = ctx
+    httpd.scheme = "https" if ctx is not None else "http"
     return httpd, srv

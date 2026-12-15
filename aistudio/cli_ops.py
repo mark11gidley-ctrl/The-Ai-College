@@ -73,10 +73,12 @@ def cmd_serve(args) -> int:
                              if (_P(".aistudio") / "api_keys.json").exists() else None)
     httpd, _ = make_server(reg, args.models, host=args.host, port=args.port, api_keys_file=keys,
                            key_rate_capacity=args.key_rate_capacity, key_rate_refill=args.key_rate_refill,
-                           audit=_audit())
+                           audit=_audit(), tls_cert=args.tls_cert, tls_key=args.tls_key)
     auth = "API keys required" if keys else "no API keys configured"
-    print(f"serving {args.models} on http://{args.host}:{httpd.server_address[1]} "
-          f"(loopback only; {auth}; Ctrl+C to stop)")
+    from aistudio.serve import _is_loopback
+    reach = "loopback only" if _is_loopback(args.host) else "reachable from your network"
+    print(f"serving {args.models} on {httpd.scheme}://{args.host}:{httpd.server_address[1]} "
+          f"({reach}; {auth}; Ctrl+C to stop)")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
@@ -222,13 +224,15 @@ def add_commands(sub) -> None:
     rb = reg.add_parser("rollback"); rb.add_argument("name"); rb.add_argument("--reason")
     rb.set_defaults(fn=cmd_registry)
 
-    sv = sub.add_parser("serve", help="serve production models on loopback")
+    sv = sub.add_parser("serve", help="serve production models (loopback, or your network with TLS and keys)")
     sv.set_defaults(fn=cmd_serve)
     sv.add_argument("models", nargs="+"); sv.add_argument("--host", default="127.0.0.1")
     sv.add_argument("--port", type=int, default=8765)
     sv.add_argument("--api-keys", default=None,
                     help="key file from `keys issue`; /predict and /metrics then need a key "
                          "(default: .aistudio/api_keys.json if it exists)")
+    sv.add_argument("--tls-cert", help="PEM certificate; serve over HTTPS")
+    sv.add_argument("--tls-key", help="PEM private key for --tls-cert")
     sv.add_argument("--key-rate-capacity", type=int, default=20)
     sv.add_argument("--key-rate-refill", type=float, default=10.0)
 
