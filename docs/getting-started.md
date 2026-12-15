@@ -60,7 +60,16 @@ teach it the most.
 - **Try it:** type a text and see the label it picks.
 - **Download the model:** a `.aisb` file another copy of the app can import.
 - **Make it live** and **Start the local API:** other programs on this computer can then ask the
-  model for labels. Create an API key if you want every request to need one.
+  model for labels. Create an API key if you want every request to need one. Programs can use the
+  clients in `clients/` (see `docs/public-api.md`).
+
+## Install it as an app
+
+The Studio can be added to a phone's home screen or a computer's app list: open it in the browser and
+choose "Add to Home Screen" (Safari on iPhone and iPad), "Install app" (Chrome or Edge) or "Add to home
+screen" (Chrome on Android). On a phone this needs the on-site server (`docs/onsite.md`) or team mode
+with HTTPS, because a phone is a separate device. Nothing is stored on the device: the app opens the
+same pages, and you still sign in.
 
 ## When something goes wrong
 

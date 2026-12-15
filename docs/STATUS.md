@@ -215,6 +215,17 @@ embedding-bag, picture and sound specialists.
 Not done here: installing the service on a real machine (needs root there) and single sign-on with an
 outside identity provider.
 
+## Phase 10: the code-only parts
+
+- Public API version 1 under `/v1`, with batches, structured errors and a version header; Python and
+  JavaScript clients in `clients/`; `docs/public-api.md`.
+- The Studio can be installed as an app (web app manifest and icon; no offline storage).
+- `aistudio library site`: static community pages from the library.
+
+Not done here, because each needs an account, money or other people: cloud training on demand (the
+cloud backend waits for a provider and budget), app-store apps, a hosted public endpoint with developer
+sign-up, and a hosted community site with accounts and moderation.
+
 ## Later phases
 
 Tracked in the roadmap document and in each phase's pull request. This file is updated as each lands.

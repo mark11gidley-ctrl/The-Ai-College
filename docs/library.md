@@ -57,5 +57,13 @@ audit log.
 ## Sharing beyond one computer
 
 `aistudio library export-index -o index.json` writes the listing (names, scores, licences, ratings) with
-no model files and no test sets, ready for a website to show. Hosting that website, accounts for people
-publishing to it, and moderating it are not built: they need a server and someone to run it.
+no model files and no test sets, ready for a website to show.
+
+`aistudio library site -o site` writes the same listing as static web pages: an index with each
+specialist's verified score against its baseline, licence and rating, and a page per specialist with its
+model card and remix lineage. The pages hold no model files and no test data, run no scripts, and can be
+put on any web host. Putting them online is your choice; the command only writes the folder. It writes
+only into an empty folder or one it made before.
+
+Accounts for people publishing to a shared website, and moderating it, are not built: they need a server
+and someone to run it.

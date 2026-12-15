@@ -34,7 +34,25 @@ from aistudio.security.rbac import PermissionDenied, current_user, require
 
 RUN_NAME = re.compile(r"^[A-Za-z0-9._-]{1,80}$")
 CSP = ("default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; "
-       "base-uri 'none'")
+       "base-uri 'none'; manifest-src 'self'; img-src 'self'")
+
+# Install on a phone or computer as an app (Phase 10). The manifest and icon are public, because a browser
+# fetches them without the sign-in cookie; they hold no data. There is no service worker, so nothing from
+# the Studio is kept on the device after the page closes.
+APP_MANIFEST = {
+    "name": "The Ai College", "short_name": "Ai College", "start_url": "/", "scope": "/",
+    "display": "standalone", "background_color": "#0c0f17", "theme_color": "#0c0f17",
+    "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}],
+}
+APP_ICON = ("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'>"
+            "<rect width='512' height='512' rx='96' fill='#0c0f17'/>"
+            "<circle cx='256' cy='256' r='150' fill='none' stroke='#7c9cff' stroke-width='36'/>"
+            "<circle cx='256' cy='256' r='58' fill='#a78bfa'/></svg>")
+APP_HEAD = ("<link rel='manifest' href='/manifest.webmanifest'><link rel='icon' href='/icon.svg'>"
+            "<link rel='apple-touch-icon' href='/icon.svg'><meta name='theme-color' content='#0c0f17'>"
+            "<meta name='mobile-web-app-capable' content='yes'>"
+            "<meta name='apple-mobile-web-app-title' content='Ai College'>")
+PUBLIC_FILES = {"/manifest.webmanifest": "application/manifest+json", "/icon.svg": "image/svg+xml"}
 
 
 class UIError(ValueError):
@@ -118,8 +136,8 @@ class App:
 
     def page(self, title: str, body: str, active: str = "") -> str:
         nav = "".join(f"<a class='{'on' if href == active else ''}' href='{href}'>{label}</a>" for href, label in self.NAV)
-        return (f"<!doctype html><html lang='en'><head><meta charset='utf-8'>"
-                "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+        return ("<!doctype html><html lang='en'><head><meta charset='utf-8'>"
+                "<meta name='viewport' content='width=device-width,initial-scale=1'>" + APP_HEAD +
                 f"<title>{self.esc(title)} - The Ai College</title><style>{STUDIO_CSS}</style></head><body>"
                 f"<aside><div class='brand'><span class='logo'></span>The Ai College</div><nav>{nav}</nav>"
                 f"{self._who()}</aside>"
@@ -134,8 +152,8 @@ class App:
 
     def login_page(self, msg: str = "") -> str:
         note = f"<div class='note'>{self.esc(msg)}</div>" if msg else ""
-        return (f"<!doctype html><html lang='en'><head><meta charset='utf-8'>"
-                "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+        return ("<!doctype html><html lang='en'><head><meta charset='utf-8'>"
+                "<meta name='viewport' content='width=device-width,initial-scale=1'>" + APP_HEAD +
                 f"<title>Sign in - The Ai College</title><style>{STUDIO_CSS}</style></head><body><main>"
                 f"<h1>Sign in</h1>{note}<form class='card form' method='post' action='/login'>"
                 f"<input type='hidden' name='csrf' value='{self.esc(self._token)}'>"
@@ -762,6 +780,23 @@ def make_handler(app: App):
             self.end_headers()
             self.wfile.write(data)
 
+        def _public_file(self) -> bool:
+            """Serves the app manifest and icon to anyone, signed in or not. Returns True if it answered."""
+            path = urllib.parse.urlparse(self.path).path
+            if path not in PUBLIC_FILES:
+                return False
+            ctype = PUBLIC_FILES[path]
+            data = (json.dumps(APP_MANIFEST) if path == "/manifest.webmanifest" else APP_ICON).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cache-Control", "public, max-age=86400")
+            self.end_headers()
+            self.wfile.write(data)
+            return True
+
         def _same_origin(self) -> bool:
             origin = self.headers.get("Origin")
             if origin is None:
@@ -1032,6 +1067,8 @@ def make_handler(app: App):
                 return self._post()
 
         def do_GET(self):
+            if self._public_file():
+                return None
             if app.accounts is not None:
                 return self._team("GET")
             return self._get()

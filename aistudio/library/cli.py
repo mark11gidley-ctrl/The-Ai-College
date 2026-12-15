@@ -139,6 +139,13 @@ def _export(a):
     return export_index(ROOT, a.output)
 
 
+@_guarded
+def _site(a):
+    from aistudio.library.site import build
+    _gate("read", "library")
+    return build(ROOT, a.output, title=a.title)
+
+
 def add_library_commands(sub) -> None:
     lb = sub.add_parser("library", help="share, check and install specialists").add_subparsers(
         dest="action", required=True)
@@ -166,3 +173,6 @@ def add_library_commands(sub) -> None:
     rm.add_argument("--seed", type=int, default=0); rm.set_defaults(fn=_remix)
     e = lb.add_parser("export-index", help="write the listing as JSON for a website (no model files)")
     e.add_argument("-o", "--output", required=True); e.set_defaults(fn=_export)
+    st = lb.add_parser("site", help="write the listing as static web pages for a community site (no model files)")
+    st.add_argument("-o", "--output", required=True)
+    st.add_argument("--title", default="Specialists from The Ai College"); st.set_defaults(fn=_site)
