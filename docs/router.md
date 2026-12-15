@@ -83,6 +83,9 @@ This covers step 7 of the experiment in "Making small AIs match big ones": train
 `router eval banking77-test.jsonl --sweep`. One run gives you the big model alone, the small model alone and
 the combined team at each threshold, with the share of questions the big model had to answer.
 
+To put every step of the experiment side by side with a verdict, use the scorecard
+(`scorecard add NAME TEST --router`, see `docs/scorecard.md`).
+
 ## Roles
 
 Changing the team needs the register role, training a gate needs train, asking needs classify and scoring

@@ -95,6 +95,25 @@ class Ollama:
     def models(self) -> list[str]:
         return sorted(m.get("name", "") for m in self._call("/api/tags").get("models", []) if m.get("name"))
 
+    def model_size(self, model: str) -> int | None:
+        """The model's size on disk in bytes, as Ollama lists it, or None when it isn't listed."""
+        for m in self._call("/api/tags").get("models", []):
+            if m.get("name") == model and isinstance(m.get("size"), int):
+                return m["size"]
+        return None
+
+    def memory_in_use(self, model: str) -> int | None:
+        """Bytes of memory the model takes while loaded, from Ollama's list of running models, or None when
+        it isn't loaded or this Ollama doesn't say."""
+        try:
+            running = self._call("/api/ps").get("models", [])
+        except OllamaError:
+            return None
+        for m in running:
+            if m.get("name") == model and isinstance(m.get("size"), int):
+                return m["size"]
+        return None
+
     def chat(self, model: str, messages: list[dict], *, options: dict | None = None) -> str:
         body = {"model": model, "messages": messages, "stream": False}
         if options:

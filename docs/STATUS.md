@@ -272,6 +272,16 @@ sign-up, and a hosted community site with accounts and moderation.
 Not done here: a hosted fallback model (it would need the hosted teacher's budget and data checks) and a
 router endpoint in `aistudio serve`.
 
+## The scorecard (after the roadmap)
+
+- `aistudio scorecard`: the results sheet for the small-versus-big experiment. One locked test set; small
+  runs, a big Ollama model (with a fair prompt of examples per label) and the router's team scored on it,
+  resumable; side-by-side report with paired 95% ranges, each label's F1, speed, size and memory, and a
+  verdict. Scorecard page in the Studio; `docs/scorecard.md`.
+
+Not done here: teacher-written practice questions (step 5 of the experiment) and scoring a LoRA chat model
+directly; a LoRA model is scored through Ollama with `--ollama` after `chat ollama-create`.
+
 ## Later phases
 
 Tracked in the roadmap document and in each phase's pull request. This file is updated as each lands.
