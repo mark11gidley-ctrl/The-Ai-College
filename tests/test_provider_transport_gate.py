@@ -9,7 +9,8 @@ ROOT = Path(__file__).resolve().parents[1] / "aistudio"
 # Modules allowed to import network libraries. serve and webui listen on loopback only. provider_http and
 # tracking.notify make outbound calls, and each refuses unless privacy.network_allowed is true.
 # sourcing_net fetches only approved domains with robots.txt checks, and only when the CLI has checked privacy.network_allowed.
-NETWORK_MODULES = {"provider_http.py", "serve.py", "webui.py", "tracking.py", "sourcing_net.py"}
+# chat/ollama talks only to the Ollama app on this computer and refuses any non-loopback address.
+NETWORK_MODULES = {"provider_http.py", "serve.py", "webui.py", "tracking.py", "sourcing_net.py", "ollama.py"}
 
 
 def test_provider_transport_refuses_when_network_is_off(monkeypatch):

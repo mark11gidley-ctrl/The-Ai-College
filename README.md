@@ -60,6 +60,17 @@ For the window, install the extra: `python3 -m pip install -e ".[desktop]"`.
 A project keeps your examples, your labels and a locked test set together, and `experiment` reports
 whether the trained model really beats simple baselines. See `docs/real-data-guide.md`.
 
+## Specialist chat models
+
+    python3 -m aistudio chat build-data --qa faq.csv --docs my-docs/ -o chatdata/
+    python3 -m aistudio chat plan --data chatdata/train.jsonl
+    python3 -m aistudio chat test --set chat/tests/shop.jsonl --model shop-helper --base qwen2.5:1.5b
+
+Build chat training data from your own documents (with PII redaction), see which small model fits
+your graphics card, and test a fine-tuned model against its base with checkable answers. Uses the
+Ollama app on your computer; the Studio's **Chat** page shows two models side by side. See
+`docs/chat-specialists.md`.
+
 ## Profiles and benchmarks
 
     python3 -m aistudio profiles list

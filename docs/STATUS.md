@@ -90,6 +90,23 @@ Needs the owner:
 3. The native window has not been opened on a real Windows desktop yet; only its code and a fake
    window are tested here.
 
+## Phase 4, part 1: chat tools (no PyTorch needed)
+
+Done in code:
+- `aistudio chat build-data`: Q&A files and Markdown documents become chat training examples, with
+  PII redaction, dedupe and a hash-based test split. Plain text becomes examples only with a teacher
+  model, which writes the question while the passage stays the answer.
+- `aistudio chat check-data`: format checks and test-into-train leak check.
+- Eval harness: checkable answers (exact, contains, regex, number, choice) and an LLM judge with a
+  fixed rubric whose hash is saved; paired comparison of a model with its base and a bootstrap interval.
+- Ollama client (this computer only), Modelfile writer and `ollama create` wrapper.
+- `aistudio chat plan`: base model and LoRA or QLoRA settings from the graphics card's memory.
+- **Chat** page in the Studio: two models side by side, and a test set run on both in the background.
+- `docs/chat-specialists.md`.
+
+Not done yet: LoRA training and GGUF export (Phase 4, part 2), which need PyTorch; Phase 3.
+Needs the owner: Ollama on your PC with a small model pulled, and a test set written for your subject.
+
 ## Later phases
 
 Tracked in the roadmap document and in each phase's pull request. This file is updated as each lands.
