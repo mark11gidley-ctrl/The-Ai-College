@@ -191,6 +191,13 @@ One subfolder per label. Quick, numpy-only models for clear-cut jobs; see `docs/
 An agent that uses only the tools you list. Writes need a yes each time, and the safety suite must pass
 before you rely on it. See `docs/agents.md`.
 
+## Run anywhere
+
+    python3 -m aistudio portable --run runs/triage --to html -o triage.html
+
+One file, nothing to install: Python for a Raspberry Pi, JavaScript for Node, or an HTML page for a
+browser or phone. See `docs/run-anywhere.md`.
+
 ## Scripting, exit codes and roles
 
 Every command takes `--json`. The output is one object: `{"exit_code", "ok", "output", "error"}`.
