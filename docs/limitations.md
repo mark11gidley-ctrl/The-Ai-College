@@ -2,7 +2,7 @@
 
 ## Not implemented, and why
 
-- **LLM and vision models (LoRA, QLoRA, full fine-tuning, pretrained vision):** torch is not installed and cannot be installed in this environment (no package access).
+- **Pretrained vision models and fine-tuning large pretrained text models:** need weights downloaded from a model hub, which this build does not do. Small PyTorch text models trained from scratch are built (`docs/pytorch-models.md`).
 - **LLM-as-judge:** the judge is an interface only. A real judge needs a model.
 - **GUI wrapper (Tauri or Electron):** no crate cache, so the Rust build cannot fetch dependencies here.
 - **SSH and cloud backends:** no host or account is available. The job interface runs locally only.
@@ -10,7 +10,7 @@
 - **Hosted provider:** not wired. It needs a named provider and a monthly budget, and both have to be chosen by you.
 - **Scraper:** no sites approved (policy in `docs/scraping-policy.md`).
 - **Bayesian search:** a simplified discrete TPE (`tpe_search` in `aistudio/sweep.py`, tested in `tests/test_tpe.py`) is included. Gaussian-process search and an Optuna backend are not built.
-- **Gradient checkpointing, bf16, ONNX, GGUF:** need torch or the ONNX/GGUF libraries.
+- **Gradient checkpointing, bf16:** not built. ONNX export is built for the PyTorch families and needs the `onnx` extra.
 - **Streaming responses with cancellation:** no generative model to stream from.
 - **Name and face PII detection:** not implemented. Only the patterns in the data-prep guide are detected (emails, phones, addresses, API keys, SSNs, Luhn-valid card numbers).
 - **Progress bars with a plain-text fallback:** not built. Long commands print text only.

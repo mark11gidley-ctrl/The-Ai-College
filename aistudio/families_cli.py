@@ -15,7 +15,46 @@ def _records(path, a):
 
 def _families_list(a) -> int:
     from aistudio.families import family_names
-    print(json.dumps({"families": family_names()}, indent=2))
+    from aistudio.torchfam import TORCH_FAMILIES, have_torch
+    print(json.dumps({"families": family_names(), "need_torch": list(TORCH_FAMILIES), "torch_installed": have_torch()},
+                     indent=2))
+    return exitcodes.OK
+
+
+def _families_train_torch(a) -> int:
+    from aistudio import torchfam
+    from aistudio.security.audit import record_action
+    from aistudio.security.gate import gate
+    gate("train", a.run_dir)
+    recs = _records(a.data, a)
+    val = _records(a.val, a) if a.val else []
+    batch = None if a.batch == "auto" else int(a.batch)
+    summary = torchfam.train(a.run_dir, a.family, [r.text for r in recs], [r.label for r in recs],
+                             val_texts=[r.text for r in val] or None, val_labels=[r.label for r in val] or None,
+                             epochs=a.epochs, lr=a.lr, dim=a.dim, layers=a.layers, heads=a.heads, max_len=a.max_len,
+                             vocab=a.vocab, batch_size=batch, device=a.device, seed=a.seed)
+    record_action("family.train", summary["run"], {"family": a.family, "n": len(recs), "device": summary["device"]})
+    print(json.dumps(summary, indent=2))
+    return exitcodes.OK
+
+
+def _families_device(a) -> int:
+    from aistudio import torchfam
+    print(json.dumps(torchfam.plan(a.family, device=a.device), indent=2))
+    return exitcodes.OK
+
+
+def _families_export_onnx(a) -> int:
+    from aistudio import torchfam
+    from aistudio.families import family_of
+    from aistudio.security.audit import record_action
+    from aistudio.security.gate import gate
+    gate("register", a.run_dir)
+    if family_of(a.run_dir) not in torchfam.TORCH_FAMILIES:
+        raise ValueError("ONNX export is for tinyformer and embedhead runs; use `aistudio portable` for the others")
+    info = torchfam.export_onnx(a.run_dir, a.out, force=a.force)
+    record_action("family.export_onnx", str(a.run_dir), {"out": info["onnx"]})
+    print(json.dumps(info, indent=2))
     return exitcodes.OK
 
 
@@ -63,8 +102,15 @@ def _families_bench(a) -> int:
         eb_run = Path(tmp) / "embedbag"
         train_embedbag(eb_run, [r.text for r in splits.train], [r.label for r in splits.train],
                        epochs=a.epochs, seed=a.seed)
+        runs = [("logreg", lr_run), ("embedbag", eb_run)]
+        if getattr(a, "torch", False):
+            from aistudio import torchfam
+            for fam in torchfam.TORCH_FAMILIES:
+                torchfam.train(Path(tmp) / fam, fam, [r.text for r in splits.train], [r.label for r in splits.train],
+                               seed=a.seed, device="cpu")
+                runs.append((fam, Path(tmp) / fam))
         results = {}
-        for name, run in (("logreg", lr_run), ("embedbag", eb_run)):
+        for name, run in runs:
             probs, labels = predict_probs(run, [r.text for r in test])
             pred = [labels[int(i)] for i in np.argmax(probs, axis=1)] if len(test) else []
             results[name] = round(float(np.mean([p == r.label for p, r in zip(pred, test)])), 4) if len(test) else None
@@ -144,9 +190,26 @@ def add_family_commands(sub) -> None:
     ft = fa.add_parser("train-embedbag"); ft.add_argument("run_dir"); ft.add_argument("data")
     ft.add_argument("--epochs", type=int, default=30); ft.add_argument("--dim", type=int, default=32)
     ft.add_argument("--seed", type=int, default=0); ft.set_defaults(fn=_families_train)
+    tt = fa.add_parser("train-torch", help="train a PyTorch family (needs the torch extra)")
+    tt.add_argument("run_dir"); tt.add_argument("data")
+    tt.add_argument("--family", choices=["tinyformer", "embedhead"], default="tinyformer")
+    tt.add_argument("--val", help="validation JSONL; its accuracy is reported")
+    for flag in ("--epochs", "--dim", "--layers", "--heads", "--max-len", "--vocab"):
+        tt.add_argument(flag, type=int, default=None, help="default depends on the family")
+    tt.add_argument("--lr", type=float, default=None)
+    tt.add_argument("--batch", default="auto", help="auto, or a whole number")
+    tt.add_argument("--device", default="auto", choices=["auto", "cpu", "cuda", "mps"])
+    tt.add_argument("--seed", type=int, default=0); tt.set_defaults(fn=_families_train_torch)
+    fd = fa.add_parser("device", help="which device and batch size a PyTorch family would use here")
+    fd.add_argument("--family", choices=["tinyformer", "embedhead"], default="tinyformer")
+    fd.add_argument("--device", default="auto", choices=["auto", "cpu", "cuda", "mps"]); fd.set_defaults(fn=_families_device)
+    fo = fa.add_parser("export-onnx", help="write a PyTorch family run as ONNX (needs the onnx extra)")
+    fo.add_argument("run_dir"); fo.add_argument("-o", "--out", required=True)
+    fo.add_argument("--force", action="store_true"); fo.set_defaults(fn=_families_export_onnx)
     fp = fa.add_parser("predict"); fp.add_argument("run_dir"); fp.add_argument("texts", nargs="+")
     fp.set_defaults(fn=_families_predict)
     fb = fa.add_parser("bench", help="logreg vs embedbag on one split"); fb.add_argument("data")
+    fb.add_argument("--torch", action="store_true", help="also train tinyformer and embedhead (needs torch)")
     fb.add_argument("--epochs", type=int, default=20); fb.add_argument("--seed", type=int, default=0)
     fb.set_defaults(fn=_families_bench)
 

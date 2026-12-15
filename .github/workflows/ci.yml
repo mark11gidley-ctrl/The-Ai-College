@@ -29,6 +29,23 @@ jobs:
       - name: Secret scan
         run: python scripts/secret_scan.py
 
+  torch:
+    # The PyTorch families (Phase 3) and LoRA tools (Phase 4 part 2). CPU wheels from PyTorch's own index;
+    # onnx and onnxruntime check that an exported model gives the same answers as torch.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -e . pytest pyyaml onnx onnxruntime
+      - name: Test
+        run: python -m pytest -q
+
   types-and-lint:
     runs-on: ubuntu-latest
     steps:

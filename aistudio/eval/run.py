@@ -89,9 +89,14 @@ def predict_labels(run_dir: str | Path, records: list[Record]) -> list[str | Non
 
 
 def predict_probs(run_dir: str | Path, records: list[Record]):
-    """Softmax probabilities per record (n x classes) and the label order."""
+    """Softmax probabilities per record (n x classes) and the label order. Runs from other families
+    (embedbag, tinyformer, embedhead) are sent to their own code, so predict and batch work for every run."""
+    from aistudio.families import family_of
     from aistudio.security.model_io import load_model_arrays
     run = Path(run_dir)
+    if family_of(run) != "logreg":
+        from aistudio.families import predict_probs as family_probs
+        return family_probs(run, [r.text for r in records])
     cfg = RunConfig.from_dict(json.loads((run / "config.json").read_text(encoding="utf-8"))["config"])
     labels = json.loads((run / "result.json").read_text(encoding="utf-8"))["labels"]
     arrs = load_model_arrays(run)

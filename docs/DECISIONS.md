@@ -4,7 +4,7 @@ Choices made without asking, with the reason. Each one can be changed. Where a c
 
 ## Answers to the open questions (defaults used)
 
-1. **torch and a package index.** Not installed here, and the sandbox refuses package installs. Torch paths are built behind the existing `torch` extra and tested only through skips until torch is available. Reason: the brief allows this default.
+1. **torch.** Behind the `torch` extra. Installed in the build workspace with the owner's yes on Dec 14, 2026, and tested there and in a CI job; without torch, those tests skip and everything else runs.
 2. **Hosted provider and budget.** None wired in. The first real adapter is blocked until a provider and a monthly budget are chosen. The earlier answer (under $50 a month) is noted in the brief but not yet used. **Needs approval** to name a provider.
 3. **Real datasets.** None available here. All benchmarks use `hard.jsonl` (synthetic) and the demo presets. Results say so.
 4. **Accounts.** The solo admin default stays. Local multi-user accounts are not built. **Needs approval** because it changes the identity model.
@@ -63,7 +63,7 @@ Choices made without asking, with the reason. Each one can be changed. Where a c
 - Multi-label: one logistic output per label, per-example SGD. Per-label thresholds tuned for F1 on validation, with a 0.05 grid. Ties go to the threshold nearest 0.5.
 - Hierarchy: labels named "parent/child". A child is dropped when its parent is not predicted. Parents are not added automatically when a child is predicted.
 - Calibration: Platt (sigmoid on the logit of confidence, fitted by gradient descent) and isotonic (pool-adjacent-violators, identical scores grouped first). Both are fitted on validation data. Reliability tables are in the output of `calibration apply`.
-- NOT BUILT here, and not stubbed: torch transformer encoder and fine-tuning, mixed precision, gradient checkpointing, exact resume for torch; sentence-embedding plus logistic head; ONNX export and runtime. These need the `torch`, `sentence` and `onnx` extras and a package index. Torch is not installed in this environment, so none of that code exists yet. Adding it now would be untested code, so I didn't.
+- PyTorch families (roadmap Phase 3, `aistudio/torchfam.py`): tinyformer (small transformer encoder trained from scratch) and embedhead (mean word-vector sentence embedding with a two-layer head); hashing tokenizer with no vocabulary file; weights saved as arrays, never pickles; device pick CUDA, MPS, CPU; batch from the memory tiers, halved on out-of-memory; ONNX export checked against torch in CI. Still not built: mixed precision, gradient checkpointing, exact resume for torch, fine-tuning downloaded pretrained models.
 
 ## Workstream 2: training, search, and experiments (partial)
 

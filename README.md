@@ -60,6 +60,16 @@ For the window, install the extra: `python3 -m pip install -e ".[desktop]"`.
 A project keeps your examples, your labels and a locked test set together, and `experiment` reports
 whether the trained model really beats simple baselines. See `docs/real-data-guide.md`.
 
+## PyTorch models
+
+    pip install "aistudio[torch]"
+    python3 -m aistudio family train-torch runs/tf data/train.jsonl --val data/val.jsonl
+    python3 -m aistudio family export-onnx runs/tf -o export/model.onnx   # needs aistudio[onnx]
+
+Two more model types for when the numpy ones are not enough: `tinyformer`, a small transformer that
+reads word order, and `embedhead`, a fast sentence-embedding model. They use your graphics card when
+there is one. See `docs/pytorch-models.md`.
+
 ## Specialist chat models
 
     python3 -m aistudio chat build-data --qa faq.csv --docs my-docs/ -o chatdata/

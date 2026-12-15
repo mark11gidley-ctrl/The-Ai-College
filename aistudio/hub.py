@@ -23,6 +23,7 @@ MIN_PYTHON = (3, 10)
 REQUIRED_PACKAGES = [("numpy", "numpy"), ("yaml", "pyyaml"), ("cryptography", "cryptography"), ("PIL", "pillow")]
 DOCS = [
     ("Getting started", "docs/getting-started.md"),
+    ("PyTorch models", "docs/pytorch-models.md"),
     ("Quickstart", "docs/quickstart.md"),
     ("Specialist guide", "docs/how-to-build-a-good-specialist.md"),
     ("Chat specialists", "docs/chat-specialists.md"), ("Team mode", "docs/team-mode.md"), ("Sharing", "docs/sharing.md"), ("The College", "docs/college.md"), ("Library", "docs/library.md"), ("Teacher-student", "docs/teacher-student.md"), ("Pictures and sound", "docs/media.md"), ("Agents", "docs/agents.md"), ("Run anywhere", "docs/run-anywhere.md"), ("Teams", "docs/teams.md"), ("On-site server", "docs/onsite.md"), ("Public API", "docs/public-api.md"),

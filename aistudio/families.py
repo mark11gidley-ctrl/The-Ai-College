@@ -5,8 +5,8 @@ that file is a logreg run from before the registry existed.
 Families shipped here are pure numpy:
 - logreg: the existing hashed-n-gram logistic regression (train through `aistudio train`).
 - embedbag: hashed n-gram embedding bag (mean of learned bucket vectors) and a softmax head.
-Optional families (torch transformer, sentence-embedding head, ONNX runtime) are not in this module
-because they need extras that are not installed here; see docs/DECISIONS.md.
+The PyTorch families (tinyformer, embedhead) live in aistudio/torchfam.py and need the torch extra;
+predict_probs below sends their runs there.
 """
 from __future__ import annotations
 
@@ -129,6 +129,9 @@ def predict_probs(run_dir: str | Path, texts: list[str]) -> tuple[np.ndarray, li
         model, labels, meta = load_embedbag(run_dir)
         ex = featurize_all(texts, meta["n_max"], meta["n_features"])
         return model.probs(ex), labels
+    if fam in ("tinyformer", "embedhead"):
+        from aistudio import torchfam
+        return torchfam.predict_probs(run_dir, texts)
     if fam == "logreg":
         from aistudio.eval.run import predict_probs as lr_probs
         from aistudio.data.schema import Record
@@ -138,4 +141,5 @@ def predict_probs(run_dir: str | Path, texts: list[str]) -> tuple[np.ndarray, li
 
 
 def family_names() -> list[str]:
-    return ["logreg", *sorted(FAMILIES)]
+    from aistudio.torchfam import TORCH_FAMILIES
+    return ["logreg", *sorted(FAMILIES), *TORCH_FAMILIES]
