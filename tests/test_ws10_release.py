@@ -100,7 +100,7 @@ def test_every_third_party_import_is_declared_as_a_dependency():
     declared = {re.split(r"[<>=!~\[ ]", d)[0].lower() for d in
                 tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["dependencies"]}
     pip_for = {"yaml": "pyyaml", "PIL": "pillow"}
-    optional = {"torch", "pyarrow", "keyring", "openpyxl", "pytest"}
+    optional = {"torch", "transformers", "pyarrow", "keyring", "openpyxl", "pytest"}
     found = set()
     for p in (ROOT / "aistudio").rglob("*.py"):
         for node in ast.walk(ast.parse(p.read_text(encoding="utf-8"))):

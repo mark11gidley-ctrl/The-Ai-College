@@ -61,6 +61,31 @@ def add_chat_commands(sub) -> None:
     oc = cs.add_parser("ollama-create", help="load a Modelfile into the local Ollama app")
     oc.add_argument("name"); oc.add_argument("--modelfile", default="Modelfile"); oc.set_defaults(fn=_cmd_create)
 
+    lt = cs.add_parser("lora-train", help="LoRA fine-tune a base chat model on train.jsonl (needs torch and transformers)")
+    lt.add_argument("--base", required=True,
+                    help="a model folder on this computer, or with --download a Hugging Face id or a plan key")
+    lt.add_argument("--data", required=True, help="train.jsonl from chat build-data")
+    lt.add_argument("--test", help="test.jsonl, for a validation loss after each epoch")
+    lt.add_argument("-o", "--out", required=True, help="folder for the adapter and training_report.json")
+    lt.add_argument("--plan", action="store_true", help="take rank, batch, epochs and length from chat plan")
+    lt.add_argument("--rank", type=int); lt.add_argument("--alpha", type=float); lt.add_argument("--lr", type=float)
+    lt.add_argument("--epochs", type=int); lt.add_argument("--batch", type=int); lt.add_argument("--grad-accum", type=int)
+    lt.add_argument("--max-len", type=int); lt.add_argument("--dropout", type=float)
+    lt.add_argument("--targets", help="comma-separated layer names (default: the attention and MLP projections)")
+    lt.add_argument("--device", default="auto", help="auto, cpu, cuda or mps")
+    lt.add_argument("--dtype", default="auto", help="auto, fp32, bf16 or fp16")
+    lt.add_argument("--download", action="store_true", help="allow a download from the Hugging Face hub "
+                    "(also needs privacy.network_allowed)")
+    lt.add_argument("--seed", type=int, default=0); lt.add_argument("--force", action="store_true")
+    lt.set_defaults(fn=_cmd_lora_train)
+
+    lg = cs.add_parser("lora-gguf", help="convert a LoRA adapter folder to a GGUF file for Ollama and llama.cpp")
+    lg.add_argument("adapter"); lg.add_argument("-o", "--out", help="default: ADAPTER/adapter.gguf")
+    lg.add_argument("--arch", help="base architecture for llama.cpp, for example llama or qwen2")
+    lg.add_argument("--f16", action="store_true", help="store half-precision weights (half the size)")
+    lg.add_argument("--force", action="store_true")
+    lg.set_defaults(fn=_cmd_lora_gguf)
+
 
 def _cmd_build(a) -> int:
     from aistudio.chat import dataset
@@ -179,4 +204,48 @@ def _cmd_create(a) -> int:
     _gate("register", f"ollama:{a.name}")
     create(a.name, a.modelfile)
     print(f"created {a.name} in Ollama; try it with: ollama run {a.name}")
+    return 0
+
+
+def _cmd_lora_train(a) -> int:
+    from aistudio.chat import lora
+    from aistudio.chat.plan import BASE_MODELS
+    from aistudio.security.audit import record_action
+    from aistudio.security.gate import gate
+    from aistudio.settings import resolve
+    gate("train", f"chat-lora:{a.out}")
+    base = a.base
+    if a.download and not Path(base).is_dir():
+        base = next((m.hf_id for m in BASE_MODELS if m.key == base), base)
+    plan = None
+    if a.plan:
+        from aistudio.chat.dataset import read_jsonl
+        from aistudio.chat.plan import make_plan
+        from aistudio.hardware import detect
+        plan = make_plan(detect().best_gpu_memory_gb, len(read_jsonl(a.data))).as_dict()
+    targets = tuple(t.strip() for t in a.targets.split(",") if t.strip()) if a.targets else None
+    extra = {"r": a.rank, "alpha": a.alpha, "lr": a.lr, "epochs": a.epochs, "batch_size": a.batch,
+             "grad_accum": a.grad_accum, "max_len": a.max_len, "dropout": a.dropout, "targets": targets,
+             "seed": a.seed, "force": a.force}
+    report = lora.run_training(base, a.data, a.out, test_file=a.test, device=a.device, download=a.download,
+                               network_allowed=bool(resolve(".")[0].get("privacy.network_allowed")),
+                               dtype=a.dtype, plan=plan,
+                               progress=lambda row: print(json.dumps(row), flush=True), **extra)
+    record_action("chat.lora_train", str(a.out), {"base": report["base"], "examples": report["examples"],
+                                                  "rank": report["rank"], "device": report["device"]})
+    print(json.dumps({k: v for k, v in report.items() if k != "history"}, indent=2))
+    print(f"adapter saved in {a.out}; for Ollama: aistudio chat lora-gguf {a.out}")
+    return 0
+
+
+def _cmd_lora_gguf(a) -> int:
+    from aistudio.chat.gguf import adapter_to_gguf
+    from aistudio.security.audit import record_action
+    from aistudio.security.gate import gate
+    gate("register", f"chat-lora:{a.adapter}")
+    out = a.out or str(Path(a.adapter) / "adapter.gguf")
+    info = adapter_to_gguf(a.adapter, out, architecture=a.arch, f16=a.f16, force=a.force)
+    record_action("chat.lora_gguf", str(a.adapter), {"out": info["out"], "tensors": info["tensors"]})
+    print(json.dumps(info, indent=2))
+    print(f"next: aistudio chat modelfile --base OLLAMA_BASE --adapter {out}, then chat ollama-create NAME")
     return 0

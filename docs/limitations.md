@@ -2,7 +2,7 @@
 
 ## Not implemented, and why
 
-- **Pretrained vision models and fine-tuning large pretrained text models:** need weights downloaded from a model hub, which this build does not do. Small PyTorch text models trained from scratch are built (`docs/pytorch-models.md`).
+- **Pretrained vision models:** need weights downloaded from a model hub, which this build does not do. Small PyTorch text models trained from scratch are built (`docs/pytorch-models.md`), and LoRA fine-tuning of a chat model you have downloaded yourself is built (`docs/chat-specialists.md`); 4-bit QLoRA is not.
 - **LLM-as-judge:** the judge is an interface only. A real judge needs a model.
 - **GUI wrapper (Tauri or Electron):** no crate cache, so the Rust build cannot fetch dependencies here.
 - **SSH and cloud backends:** no host or account is available. The job interface runs locally only.
