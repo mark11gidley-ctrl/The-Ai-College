@@ -12,6 +12,7 @@
 - Phase 6: the College in the app: `aistudio learn` (lessons that look at your own run or data, challenges scored on a hidden test set, progress, a local completion page, a class view for admins); Learn page in the Studio; `docs/college.md`.
 - Phase 7: the specialist library: `aistudio library` (pack `.aicspec` files with a test set, verify by scoring it here, licence and privacy checks, publish, install, rate, report, takedown with a block list, remix with lineage, export a listing for a website); Library page in the Studio; `docs/library.md`.
 - Phase 8, part 1: teacher-student training: `aistudio distill label` and `check-teacher`, with the Ollama app or a budget-capped hosted provider as teacher; votes and agreement; teacher labels marked as such; `docs/teacher-student.md`.
+- Phase 8, part 2: picture and sound specialists: `aistudio image train|predict` and `aistudio sound train|predict` on a folder per label, with fixed numpy features, a held-back score against a baseline, and the usual classification and role checks; `docs/media.md`.
 
 ## 0.1.0 (unreleased)
 

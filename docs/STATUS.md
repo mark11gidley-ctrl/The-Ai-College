@@ -168,6 +168,14 @@ server, a budget and people to run it. `library export-index` writes the listing
 
 Needs the owner for a hosted teacher: a provider, an API key and a monthly budget.
 
+## Phase 8, part 2: picture and sound specialists
+
+- `aistudio image` and `aistudio sound`: train on a folder with one subfolder per label, predict on files.
+- Features are fixed and numpy-only (thumbnail, colour, edge directions; pitch bands, loudness, hiss).
+- `docs/media.md`.
+
+Not done here: neural picture and speech models. Those are Phase 3 and wait on PyTorch.
+
 ## Later phases
 
 Tracked in the roadmap document and in each phase's pull request. This file is updated as each lands.

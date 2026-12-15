@@ -176,6 +176,13 @@ refuses unknown licences and files with personal details. Rate, report, remix an
 A bigger model labels your text and a small local model learns from it. Every teacher label is marked as
 the teacher's, and the teacher is measured against your own labels first. See `docs/teacher-student.md`.
 
+## Picture and sound specialists
+
+    python3 -m aistudio image train --data photos --run runs/parts
+    python3 -m aistudio sound predict --run runs/noises today.wav
+
+One subfolder per label. Quick, numpy-only models for clear-cut jobs; see `docs/media.md`.
+
 ## Scripting, exit codes and roles
 
 Every command takes `--json`. The output is one object: `{"exit_code", "ok", "output", "error"}`.
