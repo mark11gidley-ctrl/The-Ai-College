@@ -20,7 +20,8 @@ def code_for(exc: BaseException) -> int:
     name = type(exc).__name__
     if isinstance(exc, PermissionDenied) or name in {"FlowRefused", "LeakageFound", "PermissionError"}:
         return BLOCKED
-    if name in {"DataValidationError", "PresetError", "SettingsError", "BundleError", "ValueError"}:
+    if name in {"DataValidationError", "PresetError", "SettingsError", "BundleError", "ValueError",
+                "ServerError"}:
         return VALIDATION
     if isinstance(exc, (FileNotFoundError, KeyError)):
         return USER_ERROR
