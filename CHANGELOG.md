@@ -2,7 +2,8 @@
 
 ## Unreleased (roadmap)
 
-- Phase 0: `aistudio hardware` command; lint job clean; secret scan now covers every tracked file; status doc updated.
+- Phase 0: `aistudio hardware` command; lint job clean; secret scan now covers every tracked file; status doc updated; first full CI run's failures fixed (SSH status race, Windows paths and line endings).
+- Phase 1: `aistudio project` for real-data projects (import from mbox, folders, CSV; terminal labelling; locked test set; experiment over seeds against naive Bayes and majority baselines with a paired bootstrap); `docs/real-data-guide.md`.
 
 ## 0.1.0 (unreleased)
 

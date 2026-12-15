@@ -510,6 +510,8 @@ def build_parser() -> argparse.ArgumentParser:
     add_plugin_commands(sub)
     from aistudio.hardware import add_hardware_command
     add_hardware_command(sub)
+    from aistudio.realproject import add_project_commands
+    add_project_commands(sub)
     sub.add_parser("doctor", help="check hardware, libraries, and disk").set_defaults(fn=cmd_doctor)
     return p
 
