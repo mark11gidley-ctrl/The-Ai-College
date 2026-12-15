@@ -159,6 +159,15 @@ Not done: video, a public course site or real certificates; those need hosting a
 Not done: a hosted marketplace (a website, accounts for publishers, moderators, payments). That needs a
 server, a budget and people to run it. `library export-index` writes the listing such a site would show.
 
+## Phase 8, part 1: teacher-student training
+
+- `aistudio distill label`: a teacher (the Ollama app, or a hosted provider with a monthly token budget)
+  labels text; votes keep only answers that agree; every label is marked as the teacher's.
+- `aistudio distill check-teacher`: the teacher's accuracy against your own labels before you use it.
+- `docs/teacher-student.md`.
+
+Needs the owner for a hosted teacher: a provider, an API key and a monthly budget.
+
 ## Later phases
 
 Tracked in the roadmap document and in each phase's pull request. This file is updated as each lands.
