@@ -195,6 +195,15 @@ Not done here: training a model on tool-use examples. That needs fine-tuning, wh
 Not done here: app-store apps (need the owner's developer accounts and signing) and exports for
 embedding-bag, picture and sound specialists.
 
+## Phase 9, part 1: teams
+
+- `aistudio team project ...`: shared projects, each a folder with its own roles (unlisted users have no
+  access), audit log, library and registry.
+- `aistudio admin policy ...`: publish roles, spend and token caps, hosted models on or off, retention
+  limit, required accounts. Enforced by library publish, training's cost check and the hosted teacher.
+- `aistudio admin check` and `admin audit-export`.
+- `docs/teams.md`.
+
 ## Later phases
 
 Tracked in the roadmap document and in each phase's pull request. This file is updated as each lands.

@@ -31,9 +31,9 @@ def _guarded(fn):
     return run
 
 
-def _gate(permission: str, target: str) -> None:
+def _gate(permission: str, target: str) -> str:
     from aistudio.security.gate import gate
-    gate(permission, target)
+    return gate(permission, target)
 
 
 def _audit(action: str, target: str, details: dict) -> None:
@@ -61,7 +61,8 @@ def _verify(a):
 @_guarded
 def _publish(a):
     from aistudio.library.catalogue import publish
-    _gate("register", f"library:{a.file}")
+    from aistudio.team.policy import check_publish
+    check_publish(_gate("register", f"library:{a.file}"), ROOT)
     res = publish(ROOT, a.file, _me())
     _audit("library.publish", res["listed"], {"accuracy": res["verified"]["accuracy"]})
     return res

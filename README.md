@@ -198,6 +198,15 @@ before you rely on it. See `docs/agents.md`.
 One file, nothing to install: Python for a Raspberry Pi, JavaScript for Node, or an HTML page for a
 browser or phone. See `docs/run-anywhere.md`.
 
+## Teams
+
+    python3 -m aistudio team project create fraud-checks
+    python3 -m aistudio admin policy set monthly_spend_cap 20
+    python3 -m aistudio admin check
+
+Shared projects private to their members, and admin controls for publishing, spending, hosted models and
+retention. See `docs/teams.md`.
+
 ## Scripting, exit codes and roles
 
 Every command takes `--json`. The output is one object: `{"exit_code", "ok", "output", "error"}`.
