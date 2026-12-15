@@ -5,7 +5,9 @@ toolkit, audit. No scripts: every page is server-rendered and charts are inline 
 Safety: loopback binds only; every POST needs the per-start CSRF token and a same-host Origin; every
 value is HTML-escaped; pages send a strict Content-Security-Policy. Actions check the same role file as
 the CLI: predict/explain need `classify`, training needs `train`. Data paths must stay inside the project
-folder. Promotion, deletion and key changes are not in the UI: they stay in the CLI, where they are reviewed.
+folder. The guided flow (`/start`, see `aistudio.guided`) can make a project's tested model live, start the
+local API and create an API key; those need the `promote` and `configure` roles. Deletion, rollback and key
+revocation stay in the CLI, where they are reviewed.
 """
 from __future__ import annotations
 
@@ -74,7 +76,7 @@ class App:
     def esc(x: Any) -> str:
         return html.escape(str(x), quote=True)
 
-    NAV = [("/", "Dashboard"), ("/runs", "Runs"), ("/train", "Train"), ("/data", "Data"),
+    NAV = [("/start", "Start here"), ("/", "Dashboard"), ("/runs", "Runs"), ("/train", "Train"), ("/data", "Data"),
            ("/sweep", "Sweep"), ("/label", "Label"), ("/calibration", "Calibration"), ("/drift", "Drift"), ("/predict", "Predict"), ("/explain", "Explain"), ("/compare", "Compare"),
            ("/toolkit", "Toolkit"), ("/audit", "Audit")]
 
@@ -140,7 +142,7 @@ class App:
             recent += (f"<a class='card link' href='/runs/{self.esc(r)}'><b>{self.esc(r)}</b>"
                        f"<span class='mut'>best val accuracy {'n/a' if acc is None else f'{acc:.1%}'}</span></a>")
         recent = recent or "<p class='mut'>No runs yet. Open Train to make your first specialist.</p>"
-        quick = ("<a class='btn' href='/train'>Train a specialist</a><a class='btn ghost' href='/data'>Inspect data</a>"
+        quick = ("<a class='btn' href='/start'>Start here</a><a class='btn ghost' href='/train'>Train a specialist</a><a class='btn ghost' href='/data'>Inspect data</a>"
                  "<a class='btn ghost' href='/predict'>Try a model</a><a class='btn ghost' href='/toolkit'>See the toolkit</a>")
         presets = "".join(f"<span class='pill'>{self.esc(p)}</span>" for p in o["presets"]) or "<span class='mut'>none</span>"
         return self.page("Dashboard", f"<div class='stats'>{cards}</div><div class='row'>{quick}</div>"
@@ -681,6 +683,8 @@ svg{width:100%;height:auto} .ax{stroke:var(--line)} .cap{fill:var(--mut);font-si
 .lg::before{content:'';display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;background:var(--a)} .lg.l1::before{background:var(--b)}
 .note{padding:11px 14px;border-radius:10px;background:var(--p2);border:1px solid var(--line);margin-bottom:12px}
 code{background:var(--p2);padding:2px 7px;border-radius:6px;font-size:12.5px;word-break:break-all}
+blockquote{margin:8px 0 12px;padding:12px 14px;border-left:3px solid var(--a);background:var(--p2);border-radius:8px;white-space:pre-wrap}
+.steps{line-height:1.9} label.inline{display:flex;gap:8px;align-items:center} button[disabled]{opacity:.45;cursor:not-allowed}
 @media(max-width:850px){body{grid-template-columns:1fr}aside{position:static;height:auto}.split{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 """
@@ -746,12 +750,58 @@ def make_handler(app: App):
                     return self._send(200, app.compare_html(a, b))
                 if path.startswith("/runs/"):
                     return self._send(200, app.run_html(path[len("/runs/"):]))
+                if path == "/start" or path.startswith("/start/"):
+                    from aistudio import guided
+                    page = guided.handle_get(app, path)
+                    if page is not None:
+                        return self._send(200, page)
                 return self._send(404, app.page("Not found", "<p>No such page.</p>"))
             except (UIError, FileNotFoundError, KeyError, ValueError) as exc:
                 return self._send(400, app.page("Error", f"<p>{app.esc(exc)}</p>"))
 
+        def _send_file(self, filename: str, data: bytes) -> None:
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _guided_post(self, path: str):
+            from aistudio import guided
+            if not self._same_origin():
+                return self._send(403, app.page("Refused", "<p>Cross-origin request refused.</p>"))
+            ctype = self.headers.get("Content-Type", "")
+            declared = int(self.headers.get("Content-Length", 0) or 0)
+            multipart = ctype.lower().startswith("multipart/form-data")
+            limit = guided.MAX_UPLOAD + 64 * 1024 if multipart else 20000
+            if declared > limit:
+                return self._send(413, app.page("Too large", "<p>That upload is larger than 25 MB. "
+                                                "Split it, or use <code>aistudio project import</code>.</p>"))
+            raw = self.rfile.read(declared)
+            if multipart:
+                try:
+                    form, _files = guided.parse_multipart(ctype, raw)
+                except guided.GuidedError as exc:
+                    return self._send(400, guided.error_page(app, path, exc))
+            else:
+                form = {k: v[0] for k, v in urllib.parse.parse_qs(raw.decode("utf-8", "replace")).items()}
+            if not secrets.compare_digest(form.get("csrf", ""), app.token):
+                return self._send(403, app.page("Refused", "<p>Missing or wrong form token. Reload the page.</p>"))
+            try:
+                kind, out = guided.handle_post(app, path, form, ctype, raw)
+            except (guided.GuidedError, UIError, FileNotFoundError, KeyError, ValueError) as exc:
+                return self._send(400, guided.error_page(app, path, exc))
+            if kind == "file":
+                return self._send_file(*out)
+            return self._send(200, out)
+
         def do_POST(self):
             path = urllib.parse.urlparse(self.path).path
+            if path.startswith("/start/"):
+                return self._guided_post(path)
             if path not in ("/predict", "/explain", "/train", "/sweep", "/label", "/drift"):
                 return self._send(404, app.page("Not found", "<p>No such action.</p>"))
             if not self._same_origin():

@@ -22,6 +22,7 @@ MIN_PYTHON = (3, 10)
 # (import name, pip name): what the app needs at start-up
 REQUIRED_PACKAGES = [("numpy", "numpy"), ("yaml", "pyyaml"), ("cryptography", "cryptography"), ("PIL", "pillow")]
 DOCS = [
+    ("Getting started", "docs/getting-started.md"),
     ("Quickstart", "docs/quickstart.md"),
     ("Specialist guide", "docs/how-to-build-a-good-specialist.md"),
     ("Manual test script", "docs/manual-test-script.md"),

@@ -512,6 +512,8 @@ def build_parser() -> argparse.ArgumentParser:
     add_hardware_command(sub)
     from aistudio.realproject import add_project_commands
     add_project_commands(sub)
+    from aistudio.desktop import add_desktop_command
+    add_desktop_command(sub)
     sub.add_parser("doctor", help="check hardware, libraries, and disk").set_defaults(fn=cmd_doctor)
     return p
 

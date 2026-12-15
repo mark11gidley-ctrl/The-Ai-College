@@ -4,6 +4,7 @@
 
 - Phase 0: `aistudio hardware` command; lint job clean; secret scan now covers every tracked file; status doc updated; first full CI run's failures fixed (SSH status race, Windows paths and line endings).
 - Phase 1: `aistudio project` for real-data projects (import from mbox, folders, CSV; terminal labelling; locked test set; experiment over seeds against naive Bayes and majority baselines with a paired bootstrap); `docs/real-data-guide.md`.
+- Phase 2: Start here guided flow in the Studio (upload, check, label, train and test, try, download, make live, local API, API key); `aistudio desktop` window via pywebview; release workflow that makes a draft release; getting-started and friend-test docs.
 
 ## 0.1.0 (unreleased)
 

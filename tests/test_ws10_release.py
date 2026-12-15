@@ -65,10 +65,23 @@ def test_exe_entry_routes_no_args_to_hub_and_passes_commands_through(monkeypatch
     spec.loader.exec_module(mod)
     seen = []
     monkeypatch.setattr("aistudio.cli.main", lambda argv=None: seen.append(argv) or 0)
+    monkeypatch.setattr("aistudio.desktop.load_webview", lambda: None)
     for argv in ([], ["--check"], ["presets", "list"]):
         monkeypatch.setattr("sys.argv", ["ai-hub.exe", *argv])
         assert mod.main() == 0
     assert seen == [["hub"], ["hub", "--check"], ["presets", "list"]]
+
+
+def test_exe_opens_the_desktop_window_when_pywebview_is_bundled(monkeypatch):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("ai_hub_exe", ROOT / "scripts" / "ai_hub_exe.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    seen = []
+    monkeypatch.setattr("aistudio.cli.main", lambda argv=None: seen.append(argv) or 0)
+    monkeypatch.setattr("aistudio.desktop.load_webview", lambda: object())
+    monkeypatch.setattr("sys.argv", ["ai-hub.exe"])
+    assert mod.main() == 0 and seen == [["desktop"]]
 
 
 def test_frozen_preflight_does_not_need_source_files(tmp_path, monkeypatch):
@@ -113,3 +126,26 @@ def test_workflows_do_not_install_the_platform_specific_lockfile():
     """requirements.lock was made on Linux (pillow 13.0.0.post1 has no Windows build) and needs Python 3.12+."""
     for f in [".github/workflows/ci.yml", ".github/workflows/build-exe.yml", "scripts/build_exe.ps1"]:
         assert "requirements.lock" not in (ROOT / f).read_text(encoding="utf-8"), f
+
+
+def test_release_workflow_only_makes_a_draft_after_tests():
+    import yaml
+    wf = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text())
+    triggers = wf.get("on", wf.get(True))
+    assert list(triggers) == ["workflow_dispatch"]
+    jobs = wf["jobs"]
+    assert jobs["windows-app"]["needs"] == "test"
+    text = (ROOT / ".github/workflows/release.yml").read_text()
+    assert "--draft" in text and "desktop --check" in text and ".[desktop]" in text
+
+
+def test_release_notes_use_the_version_section_or_unreleased():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("release_notes", ROOT / "scripts" / "release_notes.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    log = "# Changelog\n\n## Unreleased\n\n- new thing\n\n## 0.1.0 (unreleased)\n\n- old thing\n"
+    assert "new thing" in mod.notes("1.0.0", log) and "old thing" not in mod.notes("1.0.0", log)
+    assert "old thing" in mod.notes("0.1.0", log)
+    assert "Run anyway" in mod.notes("1.0.0", log)
+    assert mod.main(["not-a-version"]) == 2
