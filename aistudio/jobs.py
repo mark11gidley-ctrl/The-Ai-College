@@ -20,7 +20,6 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Callable
 
-from aistudio.config import RunConfig  # noqa: F401  (kept for typing consumers)
 
 TERMINAL = {"completed", "early_stopped", "incomplete", "paused", "budget_exceeded", "failed", "cancelled"}
 
@@ -115,7 +114,13 @@ class LocalBackend(JobBackend):
                 return json.loads(run_result.read_text(encoding="utf-8"))["status"]
             return "failed"
         pid = int((d / "wrapper.pid").read_text(encoding="utf-8"))
-        return "running" if pid_alive(pid) else "failed"  # wrapper died without writing an exit record
+        if pid_alive(pid):
+            return "running"
+        # The wrapper may have written its exit record and quit between the check above and this one,
+        # so look once more before calling it a crash.
+        if exit_file.exists():
+            return self.status(job_id)
+        return "failed"  # wrapper died without writing an exit record
 
     def logs(self, job_id: str) -> str:
         p = self._dir(job_id) / "stdout.log"
@@ -188,7 +193,8 @@ class SshBackend(JobBackend):
         body = json.dumps({"spec": spec, "cmd": argv, "submitted": time.time()}, indent=2)
         # Only the job itself runs in the background, with all its output detached, so the ssh call returns.
         cmd = (f"mkdir -p {shlex.quote(d)} && cd {shlex.quote(d)} && printf %s {shlex.quote(body)} > job.json && "
-               f"( ( {shlex.join(argv)} ; echo $? > exit_code ) > stdout.log 2>&1 & echo $! > pid ) "
+               f"( ( {shlex.join(argv)} ; echo $? > exit_code.tmp ; mv exit_code.tmp exit_code ) "
+               f"> stdout.log 2>&1 & echo $! > pid ) "
                f"</dev/null >/dev/null 2>&1")
         rc, out = self._sh(cmd)
         if rc != 0:
@@ -206,7 +212,11 @@ class SshBackend(JobBackend):
         probe = (f"cd {d} 2>/dev/null || {{ echo MISSING; exit 0; }}; "
                  "if [ -f exit_code ]; then echo \"EXIT $(cat exit_code)\"; "
                  "elif [ ! -f pid ]; then echo RUNNING; "  # submitted, not yet started
-                 "elif kill -0 $(cat pid) 2>/dev/null; then echo RUNNING; else echo \"EXIT 1\"; fi")
+                 "elif kill -0 $(cat pid) 2>/dev/null; then echo RUNNING; "
+                 # The job may have finished between the two checks above: look for its exit code again
+                 # before calling it failed. The code is written to a temp file and renamed, so a reader
+                 # never sees a half-written file.
+                 "elif [ -f exit_code ]; then echo \"EXIT $(cat exit_code)\"; else echo \"EXIT 1\"; fi")
         rc, out = self._sh(probe)
         lines = out.strip().splitlines()
         state = lines[-1] if lines else "MISSING"

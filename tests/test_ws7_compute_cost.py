@@ -3,6 +3,7 @@ the monthly hard stop, and fixture-backed hosted-provider calls. No real host, a
 import json
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -10,6 +11,11 @@ import pytest
 from aistudio import cost
 from aistudio.jobs import CloudBackend, CloudClient, MissingExtra, SshBackend
 from aistudio.providers import BudgetExhausted, ProviderClient
+
+
+ssh_only = pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="the fake host runs POSIX shell commands locally; the real backend targets a Linux host")
 
 
 # ---- fake host: runs ssh commands locally with sh, and scp as a local copy ----------------------
@@ -49,18 +55,21 @@ def _wait(b, job):
 
 
 # ---- SSH backend ---------------------------------------------------------------------------------
+@ssh_only
 def test_ssh_job_completes_and_reports_result_status(tmp_path):
     b = _backend(tmp_path)
     job = b.submit(_spec(tmp_path))
     assert _wait(b, job) == "completed"
 
 
+@ssh_only
 def test_ssh_failed_job_reports_failed(tmp_path):
     b = _backend(tmp_path)
     job = b.submit(_spec(tmp_path, ok=False))
     assert _wait(b, job) == "failed"
 
 
+@ssh_only
 def test_ssh_fetch_copies_the_run_folder_back(tmp_path):
     b = _backend(tmp_path)
     job = b.submit(_spec(tmp_path))
@@ -69,6 +78,7 @@ def test_ssh_fetch_copies_the_run_folder_back(tmp_path):
     assert (local / "result.json").exists()
 
 
+@ssh_only
 def test_ssh_logs_are_returned(tmp_path):
     b = _backend(tmp_path)
     job = b.submit({"command": ["sh", "-c", "echo hello from the host"], "run_dir": str(tmp_path / "none")})
@@ -76,12 +86,14 @@ def test_ssh_logs_are_returned(tmp_path):
     assert "hello from the host" in b.logs(job)
 
 
+@ssh_only
 def test_ssh_unknown_job_is_a_key_error(tmp_path):
     b = _backend(tmp_path)
     with pytest.raises(KeyError):
         b.status("not-a-job")
 
 
+@ssh_only
 def test_ssh_refuses_a_failed_submit(tmp_path):
     def refuse(argv):
         return 255, "connection refused"
@@ -90,6 +102,7 @@ def test_ssh_refuses_a_failed_submit(tmp_path):
         b.submit({"command": ["true"], "run_dir": "/x"})
 
 
+@ssh_only
 def test_ssh_cancel_stops_a_running_job(tmp_path):
     b = _backend(tmp_path)
     job = b.submit({"command": ["sh", "-c", "sleep 30"], "run_dir": str(tmp_path / "none")})

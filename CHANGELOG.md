@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased (roadmap)
+
+- Phase 0: `aistudio hardware` command; lint job clean; secret scan now covers every tracked file; status doc updated.
+
 ## 0.1.0 (unreleased)
 
 - Model families: numpy logistic regression (default), hashed-embedding bag family, multi-label with per-label thresholds, Platt and isotonic calibration.

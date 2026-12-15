@@ -98,7 +98,7 @@ def test_lineage_walks_parents(tmp_path):
 
 # ---- cleaning ---------------------------------------------------------
 def test_redaction_covers_pii_types():
-    rs = [Record(text="mail bob@example.com or call 415-555-0199 key sk-abcdefghijklmnop1234 at 12 Maple Street", label="x")]
+    rs = [Record(text="mail bob@example.com or call 415-555-0199 key sk-abcdefghijklmnop1234 at 12 Maple Street", label="x")]  # secret-scan: ignore (fake key for the redaction test)
     out, counts = redact(rs)
     t = out[0].text
     assert "[EMAIL]" in t and "[PHONE]" in t and "[API_KEY]" in t and "[ADDRESS]" in t

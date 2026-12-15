@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from aistudio.config import default_config
 from aistudio.train import CheckpointStore, train
@@ -34,6 +35,7 @@ def weights(run_dir):
     return z["W"], z["b"]
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX signals: Windows has no SIGKILL, and SIGTERM cannot be caught to checkpoint")
 def test_sigkill_mid_run_then_resume_matches_clean_run(tmp_path):
     crash_at = 7  # the run has 12 steps; checkpoints at 5 and 10 mean resume replays a few steps
     proc = subprocess.run(
@@ -67,6 +69,7 @@ def test_stale_tmp_from_interrupted_save_is_removed(tmp_path):
     assert not list(d.glob("*.tmp"))
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX signals: Windows has no SIGKILL, and SIGTERM cannot be caught to checkpoint")
 def test_checkpoint_interval_controls_lost_work(tmp_path):
     # With a checkpoint every 2 steps, a kill at step 7 should lose at most 2 steps.
     proc = subprocess.run(
@@ -80,6 +83,7 @@ def test_checkpoint_interval_controls_lost_work(tmp_path):
     assert 7 - step <= 2
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX signals: Windows has no SIGKILL, and SIGTERM cannot be caught to checkpoint")
 def test_sigterm_preemption_checkpoints_and_resume_matches(tmp_path):
     proc = subprocess.run([sys.executable, str(ROOT / "tests" / "preempt_child.py"), str(tmp_path / "pre")],
                           cwd=ROOT, capture_output=True, text=True, timeout=120)

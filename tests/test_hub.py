@@ -1,10 +1,14 @@
 """The AI Hub: setup check, escaped page, loopback-only GET-only server, and installer syntax."""
+import shutil
 import subprocess
+import sys
 import threading
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
+
+import pytest
 
 from aistudio import hub
 
@@ -62,9 +66,23 @@ def test_hub_server_serves_only_the_page_on_loopback():
         server.server_close()
 
 
+def _bash() -> str | None:
+    """A real bash. On Windows, `bash` on PATH is often the WSL launcher, which fails without a Linux
+    distribution installed, so use Git for Windows' bash there and skip if it is missing."""
+    if sys.platform != "win32":
+        return shutil.which("bash")
+    for p in (Path(r"C:\Program Files\Git\bin\bash.exe"), Path(r"C:\Program Files (x86)\Git\bin\bash.exe")):
+        if p.exists():
+            return str(p)
+    return None
+
+
 def test_installer_and_launcher_have_valid_shell_syntax():
+    bash = _bash()
+    if bash is None:
+        pytest.skip("no bash on this machine")
     for script in ("install.sh", "ai-hub"):
-        subprocess.run(["bash", "-n", str(ROOT / script)], check=True)
+        subprocess.run([bash, "-n", script], check=True, cwd=ROOT)
 
 
 def test_hub_check_command_exit_code(capsys):

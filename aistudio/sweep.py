@@ -13,7 +13,7 @@ import random
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from aistudio.config import RunConfig, default_config
+from aistudio.config import RunConfig
 from aistudio.train import train
 
 

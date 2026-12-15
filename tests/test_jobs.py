@@ -51,6 +51,7 @@ def test_local_job_runs_to_completion_and_fetch_returns_run(tmp_path):
     assert json.loads((run / "result.json").read_text())["status"] == "completed"
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="SIGTERM cannot be caught on Windows, so cancel there stops the run without a final checkpoint")
 def test_cancel_sends_sigterm_so_the_run_checkpoints_and_pauses(tmp_path):
     cfg, data = _inputs(tmp_path)
     from aistudio.security.classify import write_meta
@@ -94,3 +95,23 @@ def test_windows_detach_uses_new_process_group(monkeypatch):
     assert "creationflags" in kw and "start_new_session" not in kw
     monkeypatch.setattr(J.os, "name", "posix")
     assert J._detach_kwargs() == {"start_new_session": True}
+
+
+def test_status_rechecks_exit_record_when_wrapper_is_gone(tmp_path, monkeypatch):
+    """The wrapper can write exit.json and quit between status()'s two checks; that is not a crash."""
+    import aistudio.jobs as jobs
+    b = LocalBackend(tmp_path / "jobs")
+    d = tmp_path / "jobs" / "j1"
+    d.mkdir()
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "result.json").write_text(json.dumps({"status": "completed"}), encoding="utf-8")
+    (d / "job.json").write_text(json.dumps({"spec": {"run_dir": str(run)}}), encoding="utf-8")
+    (d / "wrapper.pid").write_text("12345", encoding="utf-8")
+
+    def wrapper_finishes_now(pid):
+        (d / "exit.json").write_text(json.dumps({"returncode": 0}), encoding="utf-8")
+        return False
+
+    monkeypatch.setattr(jobs, "pid_alive", wrapper_finishes_now)
+    assert b.status("j1") == "completed"

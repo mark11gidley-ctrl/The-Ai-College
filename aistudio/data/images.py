@@ -48,9 +48,9 @@ def scan_folder(root: str | Path) -> dict:
                 width, height, mode = img.size[0], img.size[1], img.mode
                 ahash = average_hash(img)
         except (UnidentifiedImageError, OSError, SyntaxError, ValueError) as exc:
-            corrupt.append({"path": str(rel), "problem": type(exc).__name__})
+            corrupt.append({"path": rel.as_posix(), "problem": type(exc).__name__})
             continue
-        items.append({"path": str(rel), "label": label,
+        items.append({"path": rel.as_posix(), "label": label,
                       "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
                       "ahash": f"{ahash:016x}", "width": width, "height": height, "mode": mode})
     return {"items": items, "corrupt": corrupt}
